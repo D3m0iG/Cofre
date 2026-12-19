@@ -31,7 +31,7 @@ jobs:
 
       - name: Versão
         run: |
-          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then V="${GITHUB_REF_NAME#v}"; else V="0.0.0-dev"; fi
+          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then V="${GITHUB_REF_NAME#v}"; else V="$(grep -oP "APP_VERSION='\K[^']+" index.html)"; fi
           echo "VERSION_NAME=$V" >> "$GITHUB_ENV"
           echo "VERSION_CODE=$((GITHUB_RUN_NUMBER + 1))" >> "$GITHUB_ENV"
 
@@ -61,11 +61,11 @@ jobs:
           path: Cofre-*.apk
 
       - name: Publicar na página de versões
-        if: github.ref_type == 'tag'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" "Cofre-${VERSION_NAME}.apk" \
+          T="v${VERSION_NAME}"
+          gh release create "$T" "Cofre-${VERSION_NAME}.apk" --target "$GITHUB_SHA" \
             --title "Cofre ${VERSION_NAME}" \
             --notes "APK do Cofre ${VERSION_NAME}. Instalar: descarregar o ficheiro no telemóvel e abrir." \
-          || gh release upload "$GITHUB_REF_NAME" "Cofre-${VERSION_NAME}.apk" --clobber
+          || gh release upload "$T" "Cofre-${VERSION_NAME}.apk" --clobber
