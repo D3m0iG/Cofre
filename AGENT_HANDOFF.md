@@ -1,7 +1,7 @@
 # Passagem de trabalho — My Ledger (repo D3m0iG/Cofre)
 
 **Atualizado:** 2026-12-19 · **Agente:** Claude (sessão na nuvem)
-**Progresso estimado:** v0.3.0 publicada em APK; v0.3.1 (inclui cópia automática semanal) implementada e testada no navegador; APK autorizado pelo Luis em 2026-12-19.
+**Progresso estimado:** v0.3.0 publicada em APK; v0.3.1 (inclui cópia automática semanal) implementada e testada no navegador; APK v0.3.1 publicado em 2026-12-19 (execução 50540269990, mesma chave da v0.3.0 restaurada da cache): https://github.com/D3m0iG/Cofre/releases/download/v0.3.1/Cofre-0.3.1.apk
 
 ## Estado
 - `index.html` v0.3.0 em `main` (GitHub Pages: https://d3m0ig.github.io/Cofre/).
@@ -17,7 +17,7 @@
 ## Estrutura (index.html)
 Estado `S` em IndexedDB (`cofre-financas`/`state`); `migrate()` + `postMigrate()` (v3: cripto→transferências, nomes limpos, arredondamentos). Módulos: dinheiro · planeados · previsões · gráficos · páginas · formulários · importação (CSV/Excel/PDF) · cópias · PIN/biometria · notificações (`parseNotif`, `syncNotifications`) · v0.3.0 (investimentos `invUnits/invValue/fetchPrices`, `linkRoundups`, `cleanPayee`, `uncatGroups`, `detectSubs`, `findDups`, `insights`, `calendarView`, `txParts`, `buildReminders`, `pushNative`). Ponte Android: `window.CofreNative`.
 
-- Cópia automática:  (modo "wt" e recurso a "w"); falta confirmar no telemóvel que o Google Drive aceita reescrever o mesmo ficheiro.
+- Cópia automática: `MainActivity` → `chooseBackupFile`/`writeBackup` (modo "wt" e recurso a "w"); falta confirmar no telemóvel que o Google Drive aceita reescrever o mesmo ficheiro.
 
 ## Próximos passos
 2. Luis desinstala a v0.2.0 (depois de guardar cópia), instala a v0.3.0, restaura, acerta a quantidade de ADA e o total investido.
