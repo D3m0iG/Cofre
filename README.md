@@ -1,12 +1,18 @@
 # My Ledger (repositório Cofre)
 App pessoal de finanças (uso pessoal do Luis). Inspirada nas funções da Wallet (BudgetBakers), sem copiar marca, design ou código.
 
-**Versão atual:** 0.3.0 · **Web:** https://d3m0ig.github.io/Cofre/ · **APK:** página [Releases](https://github.com/D3m0iG/Cofre/releases)
+**Versão atual:** 0.3.1 · **Web:** https://d3m0ig.github.io/Cofre/ · **APK:** página [Releases](https://github.com/D3m0iG/Cofre/releases)
 
 ## Como funciona
 - Um único ficheiro `index.html`, sem servidor e sem dependências obrigatórias.
 - Os dados ficam **só no dispositivo** (IndexedDB do navegador; recurso a localStorage).
 - Cópia de segurança: Mais › Guardar cópia no Drive (partilha do Android → Drive; ou transferência do ficheiro `.json`). Restaurar em Mais › Restaurar cópia.
+
+## Novidades v0.3.1
+- **Transferências entre contas minhas**: o nome do utilizador (guardado só no dispositivo, pedido num cartão do Início ou em Mais) é reconhecido na descrição de extratos e notificações → transferência Novo Banco ↔ Revolut (conta do outro lado configurável); dados antigos convertidos e os dois lados juntos; botão manual em «Por categorizar» e no formulário.
+- **Sem duplicados** ao importar o outro lado de uma transferência já registada (estado «já registado como transferência»; as chaves de importação começam pelo id da conta).
+- Categorias **Apostas** e **Prémios de apostas**, com regras para sites de apostas.
+- «Por categorizar»: escolher «Outros» confirma a categoria (`catOk`); categorizar cada movimento de um grupo e **Aplicar todas as escolhas** de uma vez.
 
 ## Novidades v0.3.0
 - Novo nome **My Ledger** e ícone novo (o `applicationId` continua `com.d3m0ig.cofre` e a base de dados `cofre-financas`, para manter dados e atualizações).
@@ -65,7 +71,7 @@ App pessoal de finanças (uso pessoal do Luis). Inspirada nas funções da Walle
 Gráficos, leitura de CSV e restante interface foram escritos de raiz (sem dependências).
 
 ## Testes
-`python3 tests/test_app.py`, `tests/test_notifications.py` e `tests/test_v3.py` (Playwright + Chrome; ponte Android e CoinGecko simuladas), apenas com dados fictícios.
+`python3 tests/test_app.py`, `tests/test_notifications.py`, `tests/test_v3.py` e `tests/test_v31.py` (Playwright + Chrome; ponte Android e CoinGecko simuladas), apenas com dados fictícios.
 Os leitores de PDF foram validados em 2026-12-19 com extratos reais (contagens e totais iguais aos dos extratos); esses ficheiros **não** estão no repositório.
 
 ## Roteiro

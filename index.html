@@ -155,7 +155,7 @@ svg text{fill:var(--tx2);font-size:10px}
    Cofre — app pessoal de finanças (versão HTML)
    Dados guardados no próprio dispositivo (IndexedDB).
    ========================================================= */
-const APP_VERSION='0.3.0';
+const APP_VERSION='0.3.1';
 const NATIVE=window.CofreNative||null; // presente só na app Android (APK)
 const $=(s,r=document)=>r.querySelector(s);
 const $$=(s,r=document)=>[...r.querySelectorAll(s)];
@@ -353,6 +353,7 @@ PAGES.home=()=>{const tot=totalBalance();const[f,to]=monthBounds(0);const m=sums
   if(due.length)al+=`<div class="alert y"><span>⏰</span><div class="grow"><b>${due.length} pagamento${due.length>1?'s':''} por confirmar</b>${due.slice(0,4).map(p=>`<div class="row" style="margin-top:8px"><div class="grow small">${esc(p.name)} · ${money(p.amount,(accById(p.accountId)||{}).currency)} <span class="tiny">(${fmtDay(p.next)})</span></div><button class="btn sm" data-act="payPlanned" data-id="${p.id}">Pago</button><button class="btn sm sec" data-act="skipPlanned" data-id="${p.id}">Saltar</button></div>`).join('')}</div></div>`;
   for(const b of S.budgets){const i=budgetInfo(b);if(i.st==='over')al+=`<div class="alert r"><span>🚨</span><div>Orçamento <b>${esc(b.name)}</b> ultrapassado em ${money(-i.left)}.</div></div>`;
     else if(i.st==='trend')al+=`<div class="alert y"><span>📈</span><div>Ao ritmo atual, <b>${esc(b.name)}</b> vai chegar a ${money(i.proj)} (limite ${money(b.amount)}).</div></div>`}
+  al+=ownCard();
   const unc=uncatGroups().reduce((s,g)=>s+g.ids.length,0);if(unc>=3)al+=`<div class="alert y"><span>🗂️</span><div class="grow"><b>${unc} movimentos sem categoria</b><div class="tiny">Organiza-os por grupos, em poucos toques.</div><div style="margin-top:8px"><button class="btn sm" data-act="uncat">Organizar</button></div></div></div>`;
   if(!S.planned.length){const ns=detectSubs().length;if(ns)al+=`<div class="alert g"><span>💡</span><div class="grow"><b>Encontrei ${ns} subscriç${ns>1?'ões':'ão'}</b> nos teus movimentos. <button class="link" data-act="goPlan" data-t="planned">Ver e criar lembretes</button></div></div>`}
   const lb=S.settings.lastBackup;if(S.txs.length>5&&(!lb||(pd(today())-pd(lb.slice(0,10)))/864e5>7))al+=`<div class="alert g"><span>☁️</span><div class="grow">${lb?'A última cópia de segurança tem mais de 7 dias.':'Ainda não fizeste nenhuma cópia de segurança.'} <button class="link" data-act="backup">Guardar no Drive</button></div></div>`;
@@ -421,7 +422,7 @@ function drawTx(){const accs=S.accounts.filter(a=>!a.archived||a.id===F.accountI
     if(F.categoryId!=='adj'){if(F.splits){const tot=r2(Math.abs(parseNum(F.amount))||0),used=r2(F.splits.reduce((s,x)=>s+(+x.amount||0),0));
       h+=`<div class="card" style="padding:12px"><h3 style="margin-bottom:8px">➗ Dividir por categorias<span class="sp"></span><button class="link" data-act="splitOff">Cancelar</button></h3>${F.splits.map((x,i)=>`<div class="row" style="gap:6px;margin-bottom:8px"><select class="inp grow" data-sc="${i}" style="padding:8px">${catSelect(x.categoryId,F.type,true)}</select><input class="inp" data-sa="${i}" inputmode="decimal" style="width:96px" value="${x.amount?String(x.amount).replace('.',','):''}" placeholder="0,00"><button class="btn sm sec" data-act="splitDel" data-i="${i}">✕</button></div>`).join('')}
        <div class="row small"><button class="link" data-act="splitAdd">＋ Outra parte</button><span class="grow"></span><span class="${Math.abs(tot-used)<0.01?'pos':'neg'}">Restante: ${money(r2(tot-used))}</span></div></div>`}
-     else h+=`<div style="margin:-4px 0 12px"><button class="link" data-act="splitOn">➗ Dividir por várias categorias</button></div>`}}
+     else h+=`<div style="margin:-4px 0 12px;display:flex;gap:16px;flex-wrap:wrap"><button class="link" data-act="splitOn">➗ Dividir por várias categorias</button><button class="link" data-act="ownTx">🔁 É transferência entre contas minhas</button></div>`}}
   h+=`<div class="two"><div class="field"><label>Data</label><input type="date" class="inp" id="tDate" value="${F.date}"></div><div class="field"><label>Pagamento</label><select class="inp" id="tPay"><option value="">—</option>${PAYMENTS.map(p=>`<option ${F.payment===p?'selected':''}>${p}</option>`).join('')}</select></div></div>
   <div class="field"><label>${F.type==='transfer'?'Descrição':'Descrição / loja'}</label><input class="inp" id="tPayee" list="payees" value="${esc(F.payee)}" placeholder="ex.: Continente"><datalist id="payees">${[...new Set(S.txs.map(t=>t.payee).filter(Boolean))].slice(-200).map(p=>`<option value="${esc(p)}">`).join('')}</datalist></div>
   <div class="field"><label>Nota</label><input class="inp" id="tNote" value="${esc(F.note)}"></div>
@@ -439,7 +440,7 @@ function saveTx(){syncTx();const amt=r2(Math.abs(parseNum(F.amount)));if(!amt){t
     const sum=r2(splits.reduce((s,x)=>s+x.amount,0));if(Math.abs(sum-amt)>=0.01){toast(`As partes somam ${money(sum)}, mas o total é ${money(amt)}`);return}F.categoryId=splits[0].categoryId}
   if(F.type!=='transfer'&&!F.categoryId){toast('Escolhe uma categoria');return}
   if(F.type==='transfer'&&F.accountId===F.toAccountId){toast('Escolhe contas diferentes');return}
-  const tx={id:F.id||uid(),type:F.type,amount:amt,accountId:F.accountId,categoryId:F.type==='transfer'?null:F.categoryId,date:F.date||today(),payee:F.payee.trim(),note:F.note.trim(),labels:F.labels,payment:F.payment,photo:F.photo||null,created:F.created||Date.now(),source:F.source||'manual'};
+  const tx={id:F.id||uid(),type:F.type,amount:amt,accountId:F.accountId,categoryId:F.type==='transfer'?null:F.categoryId,date:F.date||today(),payee:F.payee.trim(),note:F.note.trim(),labels:F.labels,payment:F.payment,photo:F.photo||null,created:F.created||Date.now(),source:F.source||'manual',catOk:F.type!=='transfer'};
   if(F.plannedId)tx.plannedId=F.plannedId;if(F.importKey)tx.importKey=F.importKey;if(splits)tx.splits=splits.map(x=>({categoryId:x.categoryId,amount:x.amount}));
   for(const k of ['rawPayee','roundupId','roundupOf','isRoundup','units','importKey2'])if(F[k]!=null&&F[k]!=='')tx[k]=F[k];
   if(F.type==='transfer'){tx.toAccountId=F.toAccountId;const fa=accById(F.accountId),ta=accById(F.toAccountId);if(fa.currency!==ta.currency){const v=parseNum(F.toAmount);tx.toAmount=r2(isNaN(v)||!v?amt/rate(fa.currency)*rate(ta.currency):Math.abs(v))}}
@@ -496,7 +497,7 @@ PAGES.stats=()=>{const p=UI.statsPeriod;const[f,to]=periodBounds(p);const m=sums
 
 /* ---------------- Página: Mais ---------------- */
 PAGES.more=()=>{const it=(act,ico,t,s)=>`<div class="it" data-act="${act}"><span style="font-size:21px">${ico}</span><div class="grow"><div style="font-weight:600">${t}</div>${s?`<div class="tiny">${s}</div>`:''}</div><span class="ar">›</span></div>`;
-  return `<div class="card list">${it('nav" data-p="plan','🎯','Planear','Orçamentos, planeados, objetivos, dívidas')}${it('accounts','🏦','Contas e investimentos','Saldos, moedas, ajustes, cripto')}${it('uncat','🗂️','Por categorizar',(()=>{const n=uncatGroups().reduce((s,g)=>s+g.ids.length,0);return n?n+' movimentos sem categoria':'Tudo categorizado'})())}${it('dups','🔍','Verificar duplicados',(()=>{const n=findDups().length;return n?n+' suspeitos':'Nenhum suspeito'})())}${it('categories','🗂️','Categorias','Criar, editar e organizar')}${it('templates','⚡','Modelos','Movimentos frequentes num toque')}${it('rules','🤖','Regras automáticas','Categorias atribuídas pela descrição')}</div>
+  return `<div class="card list">${it('nav" data-p="plan','🎯','Planear','Orçamentos, planeados, objetivos, dívidas')}${it('accounts','🏦','Contas e investimentos','Saldos, moedas, ajustes, cripto')}${it('uncat','🗂️','Por categorizar',(()=>{const n=uncatGroups().reduce((s,g)=>s+g.ids.length,0);return n?n+' movimentos sem categoria':'Tudo categorizado'})())}${it('dups','🔍','Verificar duplicados',(()=>{const n=findDups().length;return n?n+' suspeitos':'Nenhum suspeito'})())}${it('categories','🗂️','Categorias','Criar, editar e organizar')}${it('templates','⚡','Modelos','Movimentos frequentes num toque')}${it('rules','🤖','Regras automáticas','Categorias atribuídas pela descrição')}${it('own','🔁','Transferências entre contas minhas',(S.settings.ownNames||[]).length?'Ativo':'Indica o teu nome')}</div>
   <div class="card list">${it('alerts','⏰','Alertas e lembretes','Pagamentos, orçamentos, cópia semanal')}${it('notif','🔔','Leitura de notificações',NATIVE?(NATIVE.hasNotificationAccess()?'Ativa':'Sem acesso: toca para ativar'):'Só na app Android (APK)')}${it('importStmt','📥','Importar extrato','PDF, CSV ou Excel do Novo Banco, Revolut ou outro')}${it('backup','☁️','Guardar cópia no Drive',S.settings.lastBackup?'Última: '+S.settings.lastBackup.slice(0,16).replace('T',' '):'Nunca feita')}${it('restore','♻️','Restaurar cópia de segurança','A partir de um ficheiro guardado')}${it('exportCsv','📤','Exportar movimentos (CSV)','Para abrir no Excel ou Sheets')}</div>
   <div class="card list">${it('currencies','💱','Moedas e câmbios','Moeda principal: '+S.settings.base)}${it('pin','🔒','Bloqueio',S.settings.pin?('PIN ativo'+(S.settings.bio?' + impressão digital':'')):'Desligado')}${it('theme','🌗','Tema',S.settings.theme==='light'?'Claro':'Escuro')}${it('wipe','🗑️','Apagar todos os dados','')}</div>
   <div class="tiny" style="text-align:center;margin:10px 0 20px">My Ledger v${APP_VERSION} · os dados ficam só neste dispositivo · ${S.txs.length} movimentos</div>`};
@@ -712,31 +713,37 @@ function importBuild(){const m=IMP.map,out=[],seen=new Map();const acc=accById(I
     let v;if(m.amount>=0)v=parseNum(r[m.amount]);else{const d=m.debit>=0?Math.abs(parseNum(r[m.debit])||0):0,c=m.credit>=0?Math.abs(parseNum(r[m.credit])||0):0;v=c-d}
     if(isNaN(v)||!v)continue;if(m.fee>=0){const fee=parseNum(r[m.fee]);if(fee)v-=Math.abs(fee)}if(IMP.invert)v=-v;v=r2(v);
     const desc=String(m.desc>=0?r[m.desc]:'').trim().replace(/\s+/g,' ');const base=[acc.id,date,v.toFixed(2),norm(desc)].join('|');const n=(seen.get(base)||0)+1;seen.set(base,n);const key=base+'|'+n;
-    const type=v<0?'expense':'income';const cat=guessCategory(desc,type);const crypto=CRYPTO_RE.test(desc);const inv=invAccount();
+    const type=v<0?'expense':'income';const cat=guessCategory(desc,type);const crypto=CRYPTO_RE.test(desc);const inv=invAccount();const own=!crypto&&isOwnDesc(desc);
     let status='new',match=null;if(S.txs.some(t=>t.importKey===key||t.importKey2===key))status='dup';
     else if(crypto){match=inv&&S.txs.find(t=>t.type==='transfer'&&!t.importKey&&(t.toAccountId===inv.id||t.accountId===inv.id)&&(t.accountId===acc.id||t.toAccountId===acc.id)&&Math.abs(t.amount-Math.abs(v))<0.01&&Math.abs((pd(t.date)-pd(date))/864e5)<=1);if(match)status='maybe'}
     else{match=S.txs.find(t=>t.accountId===acc.id&&!t.importKey&&t.type===type&&Math.abs(t.amount-Math.abs(v))<0.01&&Math.abs((pd(t.date)-pd(date))/864e5)<=3);if(match)status='maybe'}
+    if(status==='new'&&!crypto){const lt=findLinkedTransfer(acc.id,v,date,out.filter(o=>o.status==='linked').map(o=>o.match));if(lt){status='linked';match=lt}}
+    if(status==='maybe'&&own)status='new';
     if(status==='new'&&!crypto){const other=S.txs.find(t=>t.type!=='transfer'&&t.accountId!==acc.id&&t.type!==type&&t.categoryId!=='adj'&&(accById(t.accountId)||{}).currency===acc.currency&&Math.abs(t.amount-Math.abs(v))<0.01&&Math.abs((pd(t.date)-pd(date))/864e5)<=3&&!out.some(o=>o.match===t));if(other){status='transfer';match=other}}
     let plan=null;if(type==='expense'||type==='income')plan=S.planned.find(p=>p.active&&p.next&&p.type===type&&p.accountId===acc.id&&Math.abs(p.amount-Math.abs(v))<=Math.max(0.5,p.amount*0.05)&&Math.abs((pd(p.next)-pd(date))/864e5)<=5);
-    if(status==='transfer'||crypto)plan=null;
-    out.push({date,amount:Math.abs(v),type,desc,cat:crypto?null:(plan&&plan.categoryId||cat),key,status,match,plan,crypto,use:status==='new'||status==='transfer'})}
+    if(status==='new'&&own&&counterpart(acc.id))status='own';
+    if(status==='transfer'||status==='own'||status==='linked'||crypto)plan=null;
+    out.push({date,amount:Math.abs(v),type,desc,cat:crypto||status==='own'?null:(plan&&plan.categoryId||cat),key,status,match,plan,crypto,use:['new','transfer','own','linked'].includes(status)})}
   return out.sort((a,b)=>b.date.localeCompare(a.date))}
-function importPreview(){const items=importBuild();IMP.items=items;const nNew=items.filter(i=>i.status==='new').length,nDup=items.filter(i=>i.status==='dup').length,nMay=items.filter(i=>i.status==='maybe').length,nPlan=items.filter(i=>i.plan).length,nTrf=items.filter(i=>i.status==="transfer").length,nCr=items.filter(i=>i.crypto&&i.status==='new').length;
+function importPreview(){const items=importBuild();IMP.items=items;const nNew=items.filter(i=>i.status==='new').length,nDup=items.filter(i=>i.status==='dup').length,nMay=items.filter(i=>i.status==='maybe').length,nPlan=items.filter(i=>i.plan).length,nTrf=items.filter(i=>i.status==="transfer").length,nCr=items.filter(i=>i.crypto&&i.status==='new').length,nOwn=items.filter(i=>i.status==='own').length,nLk=items.filter(i=>i.status==='linked').length;
   const draw=()=>{const sel=items.filter(i=>i.use).length;openSheet(`<h2>Pré-visualização</h2>
-   <div class="row" style="flex-wrap:wrap;gap:6px;margin-bottom:10px"><span class="tag g">${nNew} novos</span>${nDup?`<span class="tag">${nDup} já importados</span>`:''}${nMay?`<span class="tag y">${nMay} possíveis duplicados</span>`:''}${nPlan?`<span class="tag g">${nPlan} ligados a pagamentos planeados</span>`:''}${nTrf?`<span class="tag" style="color:var(--blue)">${nTrf} transferências entre contas</span>`:''}${nCr?`<span class="tag" style="color:var(--blue)">🪙 ${nCr} para cripto</span>`:''}</div>
+   <div class="row" style="flex-wrap:wrap;gap:6px;margin-bottom:10px"><span class="tag g">${nNew} novos</span>${nDup?`<span class="tag">${nDup} já importados</span>`:''}${nMay?`<span class="tag y">${nMay} possíveis duplicados</span>`:''}${nPlan?`<span class="tag g">${nPlan} ligados a pagamentos planeados</span>`:''}${nTrf?`<span class="tag" style="color:var(--blue)">${nTrf} transferências entre contas</span>`:''}${nCr?`<span class="tag" style="color:var(--blue)">🪙 ${nCr} para cripto</span>`:''}${nOwn?`<span class="tag" style="color:var(--blue)">🔁 ${nOwn} entre contas tuas</span>`:''}${nLk?`<span class="tag">${nLk} já registados como transferência</span>`:''}</div>
+   ${nLk?'<p class="tiny">«Já registado como transferência»: esta linha é o outro lado de uma transferência que já está na app. Ao importar, fica só associada (não duplica).</p>':''}
    ${nCr?'<p class="tiny">🪙 Compras de cripto (incluindo arredondamentos) entram como transferências para a conta de investimento e não contam como gasto.</p>':''}
    ${nTrf?'<p class="tiny">🔁 «Transferência entre contas»: o mesmo valor saiu de uma conta tua e entrou noutra (ex.: carregamento da Revolut a partir do Novo Banco). Fica registado como uma única transferência, para não contar como despesa e receita.</p>':''}
    ${nMay?'<p class="tiny">«Possível duplicado»: já tens um movimento igual (valor e data próximos) registado à mão. Fica desmarcado por defeito.</p>':''}
    ${nPlan?'<p class="tiny">🔗 Movimentos que correspondem a um pagamento planeado: ao importar, esse pagamento fica marcado como pago e avança para a próxima data.</p>':''}
-   <table class="prev">${items.slice(0,400).map((it,i)=>{const c=catById(it.cat);return `<tr><td><input type="checkbox" data-i="${i}" ${it.use?'checked':''}></td><td><div><b>${esc(it.desc||'(sem descrição)')}</b></div><div class="tiny">${it.date.split('-').reverse().join('/')} · ${it.crypto?'🪙 cripto':c?c.icon+' '+esc(catLabel(c)):'<span class="neg">sem categoria</span>'}</div><div>${it.status==='dup'?'<span class="tag">já importado</span>':''}${it.status==='maybe'?`<span class="tag y">possível duplicado de «${esc(it.match.payee||catLabel(catById(it.match.categoryId)))}»</span>`:''}${it.plan?`<span class="tag g">🔗 ${esc(it.plan.name)}</span>`:''}${it.status==='transfer'?`<span class="tag" style="color:var(--blue)">🔁 transferência ${it.type==='income'?'de':'para'} ${esc((accById(it.match.accountId)||{}).name)}</span>`:''}</div></td><td style="text-align:right;white-space:nowrap" class="${it.type==='income'?'pos':''}"><b>${it.type==='income'?'+':'−'}${money(it.amount,accById(IMP.acc).currency)}</b></td></tr>`}).join('')}</table>
+   <table class="prev">${items.slice(0,400).map((it,i)=>{const c=catById(it.cat);return `<tr><td><input type="checkbox" data-i="${i}" ${it.use?'checked':''}></td><td><div><b>${esc(it.desc||'(sem descrição)')}</b></div><div class="tiny">${it.date.split('-').reverse().join('/')} · ${it.crypto?'🪙 cripto':c?c.icon+' '+esc(catLabel(c)):'<span class="neg">sem categoria</span>'}</div><div>${it.status==='dup'?'<span class="tag">já importado</span>':''}${it.status==='maybe'?`<span class="tag y">possível duplicado de «${esc(it.match.payee||catLabel(catById(it.match.categoryId)))}»</span>`:''}${it.plan?`<span class="tag g">🔗 ${esc(it.plan.name)}</span>`:''}${it.status==='transfer'?`<span class="tag" style="color:var(--blue)">🔁 transferência ${it.type==='income'?'de':'para'} ${esc((accById(it.match.accountId)||{}).name)}</span>`:''}${it.status==='own'?`<span class="tag" style="color:var(--blue)">🔁 entre contas tuas: ${it.type==='income'?'de':'para'} ${esc((accById(counterpart(IMP.acc))||{}).name||'?')}</span>`:''}${it.status==='linked'?`<span class="tag">já registado como transferência</span>`:''}</div></td><td style="text-align:right;white-space:nowrap" class="${it.type==='income'?'pos':''}"><b>${it.type==='income'?'+':'−'}${money(it.amount,accById(IMP.acc).currency)}</b></td></tr>`}).join('')}</table>
    ${items.length>400?`<p class="tiny">A mostrar 400 de ${items.length}; todos os marcados serão importados.</p>`:''}
    <div class="two" style="margin-top:14px"><button class="btn sec" id="iBack">‹ Colunas</button><button class="btn" id="iGo" ${sel?'':'disabled'}>Importar ${sel}</button></div>`);
    $$('#ov input[data-i]').forEach(c=>c.onchange=()=>{items[+c.dataset.i].use=c.checked;$('#iGo').textContent='Importar '+items.filter(i=>i.use).length;$('#iGo').disabled=!items.some(i=>i.use)});
    $('#iBack').onclick=importMapSheet;$('#iGo').onclick=importCommit};draw()}
 function importCommit(){let n=0,linked=0;const now=Date.now();for(const it of IMP.items){if(!it.use)continue;
   if(it.status==='transfer'){const m=it.match;const out=m.type==='expense';Object.assign(m,{type:'transfer',accountId:out?m.accountId:IMP.acc,toAccountId:out?IMP.acc:m.accountId,categoryId:null,payee:m.payee||it.desc||'Transferência',importKey2:it.key,plannedId:m.plannedId||null});delete m.toAmount;n++;continue}
+  if(it.status==='linked'){const m=it.match;if(!m.importKey)m.importKey=it.key;else if(!m.importKey2)m.importKey2=it.key;continue}
+  if(it.status==='own'){const cp=counterpart(IMP.acc);const out=it.type==='expense';const from=out?IMP.acc:cp,to=out?cp:IMP.acc;S.txs.push({id:uid(),type:'transfer',amount:it.amount,accountId:from,toAccountId:to,categoryId:null,date:it.date,payee:ownLabel(from,to),rawPayee:it.desc,note:'',labels:[],payment:'',importKey:it.key,source:'import',created:now+n,own:true});n++;continue}
   if(it.crypto){const inv=ensureInvAccount();const back=it.type==='income';S.txs.push({id:uid(),type:'transfer',amount:it.amount,accountId:back?inv.id:IMP.acc,toAccountId:back?IMP.acc:inv.id,categoryId:null,date:it.date,payee:back?'Venda de '+inv.symbol:'Compra de '+inv.symbol,rawPayee:it.desc,note:'',labels:[],payment:'',importKey:it.key,source:'import',created:now+n,isRoundup:!back&&it.amount<1});n++;continue}
-  const tx={id:uid(),type:it.type,amount:it.amount,accountId:IMP.acc,categoryId:it.cat||(it.type==='expense'?(S.categories.find(c=>c.name==='Outros'&&!c.parent)||{}).id:(S.categories.find(c=>c.name==='Outros rendimentos')||{}).id)||null,date:it.date,payee:cleanPayee(it.desc),rawPayee:it.desc,note:'',labels:[],payment:'',importKey:it.key,source:'import',created:now+n};
+  const tx={id:uid(),type:it.type,amount:it.amount,accountId:IMP.acc,categoryId:it.cat||(it.type==='expense'?(S.categories.find(c=>c.name==='Outros'&&!c.parent)||{}).id:(S.categories.find(c=>c.name==='Outros rendimentos')||{}).id)||null,date:it.date,payee:cleanPayee(it.desc),rawPayee:it.desc,note:'',labels:[],payment:'',importKey:it.key,source:'import',created:now+n,catOk:!!it.cat};
   if(it.plan&&it.plan.active){tx.plannedId=it.plan.id;tx.categoryId=it.plan.categoryId||tx.categoryId;advancePlanned(it.plan);linked++}S.txs.push(tx);n++}
   linkRoundups();save();closeSheet();render();refreshAllPrices(false);toast(`${n} movimentos importados${linked?' · '+linked+' pagamentos planeados marcados como pagos':''}`);
   if(IMP.closing!=null){const a=accById(IMP.acc);const diff=r2(IMP.closing-accBalance(a));if(Math.abs(diff)>=0.01)setTimeout(async()=>{if(await ask(`O saldo final do extrato é ${money(IMP.closing,a.currency)}, mas a app mostra ${money(accBalance(a),a.currency)} para ${a.name}. Acertar o saldo pelo extrato?`,'Acertar')){a.initial=r2((+a.initial||0)+diff);S.settings.onboarded=true;save();render();toast('Saldo acertado')}},400)}}
@@ -816,7 +823,7 @@ function parseNotif(n){const title=String(n.title||''),text=String(n.text||'');c
   if(/revolut/.test(p))acc=accByName('revolut');else if(/novobanco|nbapp/.test(p))acc=accByName('novo banco');
   else{for(const a of S.accounts)if(!a.archived&&lc.includes(norm(a.name))){acc=a;break}if(!acc&&/walletnfcrel/.test(p))acc=accById(S.settings.gpayAccount||defaultGpay())}
   acc=acc||accById(defaultGpay());
-  return{amount:r2(amount),cur:cur||'EUR',type,merchant:cleanPayee(merchant),rawMerchant:merchant,accountId:acc&&acc.id,crypto:CRYPTO_RE.test(all)}}
+  return{amount:r2(amount),cur:cur||'EUR',type,merchant:cleanPayee(merchant),rawMerchant:merchant,accountId:acc&&acc.id,crypto:CRYPTO_RE.test(all),own:isOwnDesc(all)}}
 function syncNotifications(){if(!NATIVE||!S)return 0;let list=[];try{list=JSON.parse(NATIVE.getNotifications()||'[]')}catch(e){return 0}if(!list.length)return 0;
   let maxT=0,added=0;S.inbox=S.inbox||[];S.notifLog=S.notifLog||[];
   for(const n of list){maxT=Math.max(maxT,n.time||0);const nid='n'+(n.time||0)+'|'+String(n.key||'').slice(-24)+'|'+String(n.text||'').slice(0,24);
@@ -825,6 +832,8 @@ function syncNotifications(){if(!NATIVE||!S)return 0;let list=[];try{list=JSON.p
     const date=ymd(new Date(n.time||Date.now()));
     if(p.crypto){const inv=ensureInvAccount();const from=p.accountId||defaultGpay();const ex=S.txs.find(t=>t.type==='transfer'&&t.toAccountId===inv.id&&t.accountId===from&&Math.abs(t.amount-p.amount)<0.01&&Math.abs((pd(t.date)-pd(date))/864e5)<=1&&t.source==='notification');
       if(!ex){S.txs.push({id:uid(),type:'transfer',amount:p.amount,accountId:from,toAccountId:inv.id,categoryId:null,date,payee:'Compra de '+inv.symbol,rawPayee:(n.title||'')+' '+(n.text||''),note:'',labels:[],payment:'',source:'notification',created:Date.now(),isRoundup:p.amount<1});linkRoundups()}continue}
+    if(p.own&&p.accountId&&counterpart(p.accountId)){const lt=findLinkedTransfer(p.accountId,p.type==='expense'?-p.amount:p.amount,date,[]);
+      if(!lt){const cp=counterpart(p.accountId);const out=p.type==='expense';const from=out?p.accountId:cp,to=out?cp:p.accountId;S.txs.push({id:uid(),type:'transfer',amount:p.amount,accountId:from,toAccountId:to,categoryId:null,date,payee:ownLabel(from,to),rawPayee:(n.title||'')+' '+(n.text||''),note:'',labels:[],payment:'',source:'notification',created:Date.now(),own:true});added++}continue}
     const twin=S.inbox.find(i=>Math.abs(i.amount-p.amount)<0.01&&i.type===p.type&&Math.abs((i.time||0)-(n.time||0))<20*60000);
     if(twin){// mesmo pagamento avisado por duas apps (ex.: Google Wallet + Revolut): fica um só
       if(/walletnfcrel/.test(twin.pkg+n.pkg)){twin.viaWallet=true;const t0=twin.txId&&S.txs.find(x=>x.id===twin.txId);if(t0)t0.payment='Google Pay'}
@@ -838,7 +847,7 @@ function syncNotifications(){if(!NATIVE||!S)return 0;let list=[];try{list=JSON.p
 function acceptInbox(it,auto){const acc=accById(it.accountId)||S.accounts[0];let amount=it.amount,note='';
   if(it.cur&&acc.currency!==it.cur){note=it.amount+' '+it.cur;amount=r2(it.amount/rate(it.cur)*rate(acc.currency))}
   const other=it.type==='expense'?(S.categories.find(c=>c.name==='Outros'&&!c.parent)||{}).id:(S.categories.find(c=>c.name==='Outros rendimentos')||{}).id;
-  const tx={id:uid(),type:it.type,amount,accountId:acc.id,categoryId:it.categoryId||other||null,date:it.date,payee:it.merchant||pkgName(it.pkg),note,labels:[],payment:inboxPayment(it),created:Date.now(),source:'notification'};
+  const tx={id:uid(),type:it.type,amount,accountId:acc.id,catOk:!!it.categoryId,categoryId:it.categoryId||other||null,date:it.date,payee:it.merchant||pkgName(it.pkg),note,labels:[],payment:inboxPayment(it),created:Date.now(),source:'notification'};
   const plan=S.planned.find(p=>p.active&&p.next&&p.type===tx.type&&p.accountId===acc.id&&Math.abs(p.amount-amount)<=Math.max(0.5,p.amount*0.05)&&Math.abs((pd(p.next)-pd(tx.date))/864e5)<=5);
   if(plan){tx.plannedId=plan.id;tx.categoryId=plan.categoryId||tx.categoryId;advancePlanned(plan)}
   S.txs.push(tx);it.status='accepted';it.txId=tx.id;return tx}
@@ -968,18 +977,33 @@ function cleanPayee(s){if(!s)return s;let x=String(s).replace(/\s+/g,' ').trim()
 /* ---------- Por categorizar ---------- */
 function otherIds(){return new Set(S.categories.filter(c=>!c.parent&&(c.name==='Outros'||c.name==='Outros rendimentos')).map(c=>c.id))}
 function uncatGroups(){const oth=otherIds();const g=new Map();
-  for(const t of S.txs){if(t.type==='transfer'||t.categoryId==='adj')continue;if(t.splits&&t.splits.length)continue;if(t.categoryId&&!oth.has(t.categoryId))continue;
+  for(const t of S.txs){if(t.type==='transfer'||t.categoryId==='adj'||t.catOk)continue;if(t.splits&&t.splits.length)continue;if(t.categoryId&&!oth.has(t.categoryId))continue;
     const k=t.type+'|'+norm(t.payee||'(sem descrição)');const o=g.get(k)||{key:k,type:t.type,payee:t.payee||'(sem descrição)',ids:[],total:0,last:''};o.ids.push(t.id);o.total+=txBase(t);if(t.date>o.last)o.last=t.date;g.set(k,o)}
   return [...g.values()].sort((a,b)=>b.ids.length-a.ids.length||b.total-a.total)}
-function uncatSheet(){const gs=uncatGroups();const n=gs.reduce((s,g)=>s+g.ids.length,0);
-  if(!gs.length){openSheet('<h2>Por categorizar</h2><div class="empty"><span class="e">🎉</span>Todos os movimentos têm categoria.</div>');return}
-  openSheet(`<h2>Por categorizar<span class="sp"></span><span class="tiny">${n} movimentos</span></h2><p class="tiny" style="margin-top:-6px">Agrupados pela descrição. A categoria que escolheres aplica-se a todos os do grupo e aos próximos iguais.</p>
-  ${gs.slice(0,60).map((g,i)=>`<div class="card" style="padding:12px 14px;margin-bottom:10px"><div class="row small"><b class="grow" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(g.payee)}</b><span class="tiny">${g.ids.length}× · ${g.type==='income'?'+':'−'}${money(g.total)}</span></div>
-   <div class="row" style="gap:8px;margin-top:8px"><select class="inp grow" data-ug="${i}" style="padding:8px">${catSelect(null,g.type,true)}</select><button class="btn sm" data-act="uncatApply" data-i="${i}">Aplicar</button></div></div>`).join('')}`);
-  UI.ug=gs}
-function uncatApply(i){const g=UI.ug&&UI.ug[i];if(!g)return;const sel=$(`#ov [data-ug="${i}"]`);const cat=sel&&sel.value;if(!cat)return toast('Escolhe uma categoria');
-  S.txs.forEach(t=>{if(g.ids.includes(t.id))t.categoryId=cat});if(g.payee&&g.payee!=='(sem descrição)')learnRule(g.payee,cat,false);
-  for(const t of S.txs){if(t.type!==g.type||t.type==='transfer')continue;if(t.categoryId&&!otherIds().has(t.categoryId))continue;const gc=guessCategory(t.payee,t.type);if(gc&&gc!==t.categoryId)t.categoryId=gc}
+function uncatSheet(){const gs=uncatGroups();const n=gs.reduce((s,g)=>s+g.ids.length,0);UI.ugSel=UI.ugSel||{};UI.ugOpen=UI.ugOpen||{};
+  if(!gs.length){UI.ugSel={};openSheet('<h2>Por categorizar</h2><div class="empty"><span class="e">🎉</span>Todos os movimentos têm categoria.</div>');return}
+  UI.ug=gs;const pending=Object.values(UI.ugSel).filter(Boolean).length;const y=$('#ov .sheet')?$('#ov .sheet').scrollTop:0;
+  openSheet(`<h2>Por categorizar<span class="sp"></span><span class="tiny">${n} movimentos</span></h2><p class="tiny" style="margin-top:-6px">Escolhe a categoria do grupo (aplica-se a todos e aos próximos iguais) ou abre o grupo e escolhe uma para cada movimento. No fim, «Aplicar todas as escolhas».</p>
+  ${gs.slice(0,60).map((g,i)=>{const open=UI.ugOpen[g.key];const txs=open?S.txs.filter(t=>g.ids.includes(t.id)).sort(sortTxs):[];
+   return `<div class="card" style="padding:12px 14px;margin-bottom:10px"><div class="row small"><b class="grow" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(g.payee)}</b><span class="tiny">${g.ids.length}× · ${g.type==='income'?'+':'−'}${money(g.total)}</span></div>
+   <div class="row" style="gap:8px;margin-top:8px"><select class="inp grow" data-ug="${i}" style="padding:8px">${catSelect(UI.ugSel['g:'+g.key]||null,g.type,true)}</select><button class="btn sm" data-act="uncatApply" data-i="${i}">Aplicar</button></div>
+   <div class="row" style="gap:14px;margin-top:8px;flex-wrap:wrap">${g.ids.length>1?`<button class="link" data-act="uncatToggle" data-i="${i}">${open?'▴ Esconder movimentos':'▾ Categorizar cada um ('+g.ids.length+')'}</button>`:''}<button class="link" data-act="uncatOwn" data-i="${i}">🔁 Transferência entre contas minhas</button></div>
+   ${open?txs.map(t=>`<div class="row" style="gap:8px;margin-top:8px;padding-top:8px;border-top:1px solid var(--line)"><div class="grow small"><div>${fmtDay(t.date)} · ${esc((accById(t.accountId)||{}).name||'')}</div><b class="${t.type==='income'?'pos':''}">${t.type==='income'?'+':'−'}${money(t.amount,(accById(t.accountId)||{}).currency)}</b>${t.note?`<div class="tiny">${esc(t.note)}</div>`:''}</div><select class="inp" data-ut="${t.id}" style="padding:8px;max-width:58%">${catSelect(UI.ugSel['t:'+t.id]||null,t.type,true)}</select></div>`).join(''):''}</div>`}).join('')}
+  <div style="position:sticky;bottom:0;padding:10px 0 4px;background:var(--bg2)"><button class="btn full" data-act="uncatApplyAll" ${pending?'':'disabled'}>Aplicar todas as escolhas${pending?' ('+pending+')':''}</button></div>`);
+  const sh=$('#ov .sheet');if(sh)sh.scrollTop=y;
+  $$('#ov [data-ug]').forEach(sel=>sel.onchange=()=>{const g=gs[+sel.dataset.ug];UI.ugSel['g:'+g.key]=sel.value||'';refreshUncatBtn()});
+  $$('#ov [data-ut]').forEach(sel=>sel.onchange=()=>{UI.ugSel['t:'+sel.dataset.ut]=sel.value||'';refreshUncatBtn()})}
+function refreshUncatBtn(){const b=$('#ov [data-act=uncatApplyAll]');if(!b)return;const n=Object.values(UI.ugSel).filter(Boolean).length;b.disabled=!n;b.textContent='Aplicar todas as escolhas'+(n?' ('+n+')':'')}
+function uncatApplyAll(){const sel=UI.ugSel||{};let n=0;const learned=new Set();
+  for(const g of UI.ug||[]){const gc=sel['g:'+g.key];const ts=S.txs.filter(t=>g.ids.includes(t.id));const chosen=[];
+    for(const t of ts){const c=sel['t:'+t.id]||gc;if(!c)continue;t.categoryId=c;t.catOk=true;chosen.push(c);n++}
+    const lc=gc||(chosen.length===ts.length&&chosen.every(c=>c===chosen[0])?chosen[0]:null);
+    if(lc&&g.payee&&g.payee!=='(sem descrição)'){learnRule(g.payee,lc,false);learned.add(lc)}}
+  if(learned.size)for(const t of S.txs){if(t.type==='transfer'||t.catOk)continue;if(t.categoryId&&!otherIds().has(t.categoryId))continue;const gc=guessCategory(t.payee,t.type);if(gc&&gc!==t.categoryId)t.categoryId=gc}
+  UI.ugSel={};save();rerender();uncatSheet();toast(n+' movimentos categorizados')}
+function uncatApply(i){const g=UI.ug&&UI.ug[i];if(!g)return;const sel=$(`#ov [data-ug="${i}"]`);const cat=sel&&sel.value;if(!cat)return toast('Escolhe uma categoria');const pick=UI.ugSel||{};
+  S.txs.forEach(t=>{if(g.ids.includes(t.id)){t.categoryId=pick['t:'+t.id]||cat;t.catOk=true;delete pick['t:'+t.id]}});delete pick['g:'+g.key];if(g.payee&&g.payee!=='(sem descrição)')learnRule(g.payee,cat,false);
+  for(const t of S.txs){if(t.type!==g.type||t.type==='transfer'||t.catOk)continue;if(t.categoryId&&!otherIds().has(t.categoryId))continue;const gc=guessCategory(t.payee,t.type);if(gc&&gc!==t.categoryId)t.categoryId=gc}
   save();rerender();uncatSheet();toast(g.ids.length+' movimentos categorizados')}
 
 /* ---------- Subscrições detetadas ---------- */
@@ -1062,7 +1086,8 @@ function alertsSheet(){const al=S.settings.alerts||(S.settings.alerts={});const 
 
 /* ---------- Ações novas ---------- */
 Object.assign(ACT,{
-  uncat:()=>uncatSheet(),uncatApply:el=>uncatApply(+el.dataset.i),
+  uncat:()=>{UI.ugSel={};UI.ugOpen={};uncatSheet()},uncatApply:el=>uncatApply(+el.dataset.i),uncatApplyAll:()=>uncatApplyAll(),
+  uncatToggle:el=>{const g=UI.ug[+el.dataset.i];UI.ugOpen[g.key]=!UI.ugOpen[g.key];uncatSheet()},
   subAdd:el=>{const s=UI.subs&&UI.subs[+el.dataset.i];if(!s)return;subAdd(s);save();rerender();toast('Pagamento planeado criado: '+s.name)},
   subAddAll:()=>{(UI.subs||[]).forEach(subAdd);save();rerender();toast('Subscrições criadas')},
   subNo:el=>{const s=UI.subs&&UI.subs[+el.dataset.i];if(!s)return;(S.dismissedSubs=S.dismissedSubs||[]).push(s.key);save();rerender()},
@@ -1083,8 +1108,53 @@ Object.assign(ACT,{
 window.onBioResult=ok=>{if(ok){const l=$('.lock');if(l)l.remove()}};
 window.onNativeAction=a=>{if(!S){UI.pendingAction=a;return}if(a==='newTx')openTx(null)};
 
+/* =====================================================================
+   v0.3.1 — transferências entre contas minhas (pelo nome) e apostas
+   ===================================================================== */
+const BET_KEYS=['betano','betclic','placard','solverde','bwin','betway','lebull','pokerstars','bet365','unibet','toto','betfair','888sport','casino portugal','nossa aposta','esc online','betcity','jacks'];
+function ownNames(){return (S.settings.ownNames||[]).map(norm).filter(k=>k.length>=4)}
+function isOwnDesc(d){const ks=ownNames();if(!ks.length||!d)return false;const n=' '+norm(d)+' ';return ks.some(k=>n.includes(' '+k+' '))}
+function counterpart(accId){const m=S.settings.ownPair||{};if(m[accId]&&accById(m[accId])&&m[accId]!==accId)return m[accId];
+  const others=S.accounts.filter(a=>!a.archived&&!isInv(a)&&a.id!==accId&&!/dinheiro|cash/i.test(a.name));return (others[0]||{}).id||null}
+function ownLabel(from,to){return 'Transferência '+((accById(from)||{}).name||'?')+' → '+((accById(to)||{}).name||'?')}
+/* Transforma uma despesa/receita numa transferência entre contas minhas; junta-a ao outro lado se já existir. */
+function makeOwnTransfer(t,otherId){if(!t||t.type==='transfer'||!otherId||otherId===t.accountId)return false;const out=t.type==='expense';
+  const twin=S.txs.find(x=>x!==t&&x.type===(out?'income':'expense')&&x.accountId===otherId&&Math.abs(x.amount-t.amount)<0.01&&Math.abs((pd(x.date)-pd(t.date))/864e5)<=3);
+  const from=out?t.accountId:otherId,to=out?otherId:t.accountId;if(!t.rawPayee&&t.payee)t.rawPayee=t.payee;
+  Object.assign(t,{type:'transfer',accountId:from,toAccountId:to,categoryId:null,payee:ownLabel(from,to),own:true});delete t.splits;delete t.plannedId;
+  if(twin){if(twin.importKey){if(!t.importKey)t.importKey=twin.importKey;else if(!t.importKey2)t.importKey2=twin.importKey}if(out&&twin.date<t.date)t.date=twin.date;S.txs=S.txs.filter(x=>x!==twin)}
+  return true}
+function applyOwnTransfers(){let n=0;const list=S.txs.filter(t=>t.type!=='transfer'&&t.categoryId!=='adj'&&(isOwnDesc(t.payee)||isOwnDesc(t.rawPayee)));
+  for(const t of list){if(!S.txs.includes(t)||t.type==='transfer')continue;if(makeOwnTransfer(t,counterpart(t.accountId)))n++}return n}
+/* Transferência já registada (pelo outro lado ou por notificação) que corresponde a esta linha do extrato. */
+function findLinkedTransfer(accId,v,date,taken){return S.txs.find(t=>{if(t.type!=='transfer'||taken.includes(t))return false;const inSide=t.toAccountId===accId,outSide=t.accountId===accId;
+  if(v<0?!outSide:!inSide)return false;const amt=inSide?(t.toAmount??t.amount):t.amount;if(Math.abs(amt-Math.abs(v))>=0.01||Math.abs((pd(t.date)-pd(date))/864e5)>3)return false;
+  return !String(t.importKey||'').startsWith(accId+'|')&&!String(t.importKey2||'').startsWith(accId+'|')})}
+function ownSheet(){const accs=S.accounts.filter(a=>!a.archived&&!isInv(a));
+  openSheet(`<h2>Transferências entre contas minhas</h2><p class="small muted" style="margin-top:-6px">Movimentos com o teu nome na descrição (ex.: «Transfer to …», «Trf … De …») passam a transferências entre as tuas contas: não contam como gasto nem como receita.</p>
+  <div class="field"><label>O teu nome como aparece nos extratos (podes pôr várias formas, separadas por vírgula)</label><input class="inp" id="owN" value="${esc((S.settings.ownNames||[]).join(', '))}" placeholder="ex.: Nome Apelido"></div>
+  ${accs.map(a=>`<div class="field"><label>O que sai/entra em ${a.icon} ${esc(a.name)} com o teu nome vem de / vai para</label><select class="inp" data-own="${a.id}">${accs.filter(b=>b.id!==a.id).map(b=>`<option value="${b.id}" ${counterpart(a.id)===b.id?'selected':''}>${b.icon} ${esc(b.name)}</option>`).join('')}</select></div>`).join('')}
+  <button class="btn full" id="owSave">Guardar e aplicar aos movimentos</button>`);
+  $('#owSave').onclick=()=>{S.settings.ownNames=$('#owN').value.split(',').map(x=>x.trim()).filter(Boolean);S.settings.ownPair={};$$('#ov [data-own]').forEach(s=>S.settings.ownPair[s.dataset.own]=s.value);S.settings.ownAsked=true;
+    const n=applyOwnTransfers();save();closeSheet();render();toast(n?`${n} movimentos passaram a transferências entre contas`:'Guardado')}}
+function ownCard(){if((S.settings.ownNames||[]).length||S.settings.ownAsked)return '';if(!S.txs.some(t=>t.type!=='transfer'&&/(transfer|transf|trf)/i.test(t.rawPayee||t.payee||'')))return '';
+  return `<div class="alert g"><span>🔁</span><div class="grow"><b>Transferências entre as tuas contas?</b><div class="tiny">Escreve o teu nome como aparece nos extratos e a app deixa de as contar como despesa.</div>
+   <div class="row" style="gap:8px;margin-top:8px"><input class="inp grow" id="owQuick" placeholder="Nome Apelido" style="padding:8px"><button class="btn sm" data-act="ownQuick">Guardar</button></div><div style="margin-top:6px"><button class="link" data-act="ownSkip">Não tenho</button></div></div></div>`}
+function ensureBetCategories(){const cats=S.categories;let e=cats.find(c=>c.name==='Apostas'&&!c.parent),i=cats.find(c=>c.name==='Prémios de apostas'&&!c.parent);
+  if(!e){e={id:uid(),name:'Apostas',icon:'🎲',color:'#e879f9',type:'expense',parent:null};cats.push(e)}
+  if(!i){i={id:uid(),name:'Prémios de apostas',icon:'🏆',color:'#e879f9',type:'income',parent:null};cats.push(i)}
+  for(const k of BET_KEYS){if(!S.rules.some(r=>r.keyword===k&&r.categoryId===e.id))S.rules.push({id:uid(),keyword:k,categoryId:e.id,auto:false});if(!S.rules.some(r=>r.keyword===k&&r.categoryId===i.id))S.rules.push({id:uid(),keyword:k,categoryId:i.id,auto:false})}
+  const oth=otherIds();let n=0;for(const t of S.txs){if(t.type==='transfer'||(t.categoryId&&!oth.has(t.categoryId)))continue;const g=guessCategory(t.rawPayee||t.payee,t.type);if(g===e.id||g===i.id){t.categoryId=g;n++}}return n}
+Object.assign(ACT,{
+  own:()=>ownSheet(),ownSkip:()=>{S.settings.ownAsked=true;save();rerender()},
+  ownQuick:()=>{const v=($('#owQuick')||{}).value||'';if(norm(v).length<4)return toast('Escreve o nome completo');S.settings.ownNames=[v.trim()];S.settings.ownAsked=true;const n=applyOwnTransfers();save();render();toast(n?`${n} movimentos passaram a transferências entre contas`:'Guardado. Novos extratos já são reconhecidos.')},
+  uncatOwn:el=>{const g=UI.ug&&UI.ug[+el.dataset.i];if(!g)return;let n=0;S.txs.filter(t=>g.ids.includes(t.id)).forEach(t=>{if(S.txs.includes(t)&&makeOwnTransfer(t,counterpart(t.accountId)))n++});save();rerender();uncatSheet();toast(n+' passaram a transferências entre contas')},
+  ownTx:()=>{syncTx();if(F.id){const t=S.txs.find(x=>x.id===F.id);if(t&&makeOwnTransfer(t,counterpart(t.accountId))){save();closeSheet();rerender();toast('Passou a transferência entre contas')}}else{const cp=counterpart(F.accountId);const out=F.type!=='income';const a=F.accountId;F.type='transfer';F.accountId=out?a:cp;F.toAccountId=out?cp:a;F.categoryId=null;F.splits=null;drawTx()}}
+});
+
 /* ---------------- Arranque ---------------- */
-function postMigrate(){if(S.v3)return;
+function postMigrate(){if(!S.v3)postMigrateV3();if(!S.v31){ensureBetCategories();applyOwnTransfers();S.v31=true}}
+function postMigrateV3(){
   const inv0=S.txs.some(isCryptoTx)?ensureInvAccount():invAccount();if(inv0)S.txs.forEach(t=>{if(isCryptoTx(t)){if(!t.rawPayee)t.rawPayee=t.payee;toCryptoTransfer(t,inv0)}});
   S.rules=S.rules.filter(r=>!CRYPTO_RE.test(r.keyword));
   S.txs.forEach(t=>{if(t.type==='transfer'||!t.payee||t.source==='adjust')return;const c=cleanPayee(t.payee);if(c&&c!==t.payee){if(!t.rawPayee)t.rawPayee=t.payee;t.payee=c}});
