@@ -1,6 +1,12 @@
 package com.d3m0ig.cofre;
 
+import android.Manifest;
 import android.app.Activity;
+import android.content.pm.PackageManager;
+import android.hardware.biometrics.BiometricManager;
+import android.hardware.biometrics.BiometricPrompt;
+import android.os.Build;
+import android.os.CancellationSignal;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.net.Uri;
@@ -37,6 +43,8 @@ public class MainActivity extends Activity {
 
     private WebView web;
     private ValueCallback<Uri[]> fileCallback;
+    private String pendingAction;
+    private boolean pageReady;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -74,6 +82,12 @@ public class MainActivity extends Activity {
             }
 
             @Override
+            public void onPageFinished(WebView view, String url) {
+                pageReady = true;
+                dispatchAction();
+            }
+
+            @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 Uri u = request.getUrl();
                 if (HOST.equals(u.getHost())) return false;
@@ -102,9 +116,27 @@ public class MainActivity extends Activity {
         });
 
         web.addJavascriptInterface(new Bridge(), "CofreNative");
+        pendingAction = getIntent() != null ? getIntent().getStringExtra("action") : null;
         if (savedInstanceState != null) web.restoreState(savedInstanceState);
         else web.loadUrl(START_URL);
     }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        String a = intent.getStringExtra("action");
+        if (a != null) { pendingAction = a; dispatchAction(); }
+    }
+
+    private void dispatchAction() {
+        if (!pageReady || pendingAction == null) return;
+        String a = pendingAction.replaceAll("[^A-Za-z]", "");
+        pendingAction = null;
+        web.evaluateJavascript("window.onNativeAction&&window.onNativeAction('" + a + "')", null);
+    }
+
+    private void js(String code) { runOnUiThread(() -> web.evaluateJavascript(code, null)); }
 
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
@@ -169,6 +201,57 @@ public class MainActivity extends Activity {
             } catch (Exception e) {
                 runOnUiThread(() -> Toast.makeText(MainActivity.this, "Não foi possível partilhar o ficheiro", Toast.LENGTH_LONG).show());
             }
+        }
+
+        @JavascriptInterface
+        public void scheduleReminders(String json) { Reminders.schedule(MainActivity.this, json); }
+
+        @JavascriptInterface
+        public void notifyNow(String title, String text) { Reminders.show(MainActivity.this, (int) (System.currentTimeMillis() % 100000000L) + 1000, title, text); }
+
+        @JavascriptInterface
+        public boolean notificationsAllowed() { return Reminders.allowed(MainActivity.this); }
+
+        @JavascriptInterface
+        public void requestNotificationPermission() {
+            if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                runOnUiThread(() -> requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 7));
+            } else {
+                runOnUiThread(() -> {
+                    Intent i = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName());
+                    try { startActivity(i); } catch (ActivityNotFoundException ignored) { }
+                });
+            }
+        }
+
+        @JavascriptInterface
+        public void updateWidget(String json) { LedgerWidget.save(MainActivity.this, json); LedgerWidget.refresh(MainActivity.this); }
+
+        @JavascriptInterface
+        public boolean canBiometric() {
+            if (Build.VERSION.SDK_INT < 29) return false;
+            BiometricManager bm = getSystemService(BiometricManager.class);
+            if (bm == null) return false;
+            if (Build.VERSION.SDK_INT >= 30) return bm.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK) == BiometricManager.BIOMETRIC_SUCCESS;
+            return bm.canAuthenticate() == BiometricManager.BIOMETRIC_SUCCESS;
+        }
+
+        @JavascriptInterface
+        public void authenticate() {
+            if (Build.VERSION.SDK_INT < 29) { js("window.onBioResult&&onBioResult(false)"); return; }
+            runOnUiThread(() -> {
+                try {
+                    BiometricPrompt p = new BiometricPrompt.Builder(MainActivity.this)
+                            .setTitle("Desbloquear My Ledger")
+                            .setSubtitle("Usa a impressão digital")
+                            .setNegativeButton("Usar PIN", getMainExecutor(), (d, w) -> js("window.onBioResult&&onBioResult(false)"))
+                            .build();
+                    p.authenticate(new CancellationSignal(), getMainExecutor(), new BiometricPrompt.AuthenticationCallback() {
+                        @Override public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult r) { js("window.onBioResult&&onBioResult(true)"); }
+                        @Override public void onAuthenticationError(int code, CharSequence msg) { js("window.onBioResult&&onBioResult(false)"); }
+                    });
+                } catch (Exception e) { js("window.onBioResult&&onBioResult(false)"); }
+            });
         }
 
         @JavascriptInterface

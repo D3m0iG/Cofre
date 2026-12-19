@@ -5,6 +5,10 @@ on:
   push:
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      publicar:
+        description: 'Publicar na página de versões (false = só testar a compilação)'
+        default: 'true'
 
 permissions:
   contents: write
@@ -15,7 +19,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
@@ -46,6 +50,11 @@ jobs:
             echo "::warning::Sem segredo COFRE_KEYSTORE_B64: o APK fica assinado com uma chave temporária (atualizar exige desinstalar)."
           fi
 
+      - name: Verificar assinatura fixa
+        if: github.event_name == 'workflow_dispatch' && inputs.publicar != 'false'
+        run: |
+          if [ -z "${KEYSTORE_FILE:-}" ]; then echo "::error::Falta o segredo COFRE_KEYSTORE_B64: não publico um APK com chave temporária."; exit 1; fi
+
       - name: Compilar APK
         working-directory: android
         env:
@@ -61,6 +70,7 @@ jobs:
           path: Cofre-*.apk
 
       - name: Publicar na página de versões
+        if: github.event_name != 'workflow_dispatch' || inputs.publicar != 'false'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

@@ -40,7 +40,7 @@ async def main():
         check('4 pagamentos detetados (saldo e recusado ignorados, Google Wallet junto com Revolut)', len(inbox) == 4, len(inbox))
         check('Continente na Revolut', any(r[0] == 'Continente' and r[3] == 'Revolut' and r[1] == 7.57 for r in inbox))
         check('Receita de transferência', any(r[2] == 'income' and r[1] == 50 for r in inbox))
-        check('Novo Banco: loja e categoria', any(r[0] == 'PINGO DOCE TESTE' and r[3] == 'Novo Banco' and r[4] == 'Alimentação › Supermercado' for r in inbox))
+        check('Novo Banco: loja e categoria', any(r[0] == 'Pingo Doce' and r[3] == 'Novo Banco' and r[4] == 'Alimentação › Supermercado' for r in inbox))
         check('Fila nativa limpa', await pg.evaluate('window.__q.length') == 0)
         await pg.screenshot(path='/home/claude/test/notif-home.png')
         # registar todos
@@ -59,7 +59,7 @@ async def main():
         await pg.screenshot(path='/home/claude/test/notif-settings.png')
         check('Voltar fecha a folha', await pg.evaluate('onNativeBack()') and not await pg.query_selector('#ov'))
         await pg.click('text=Guardar cópia no Drive'); await pg.wait_for_timeout(200)
-        check('Cópia usa a partilha do Android', (await pg.evaluate('window.__shared'))[-1].startswith('cofre-copia-'))
+        check('Cópia usa a partilha do Android', (await pg.evaluate('window.__shared'))[-1].startswith('myledger-copia-'))
         check('Voltar regressa ao início', await pg.evaluate('onNativeBack()') and await pg.evaluate('UI.page') == 'home')
         check('Sem erros de JavaScript', not errs, errs)
         await b.close()

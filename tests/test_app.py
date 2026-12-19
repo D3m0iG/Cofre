@@ -44,7 +44,7 @@ async def main():
         await pg.click('[data-act=newTx]'); await pg.click('[data-act=txType][data-t=transfer]')
         await pg.fill('#tAmt', '100'); await pg.click('[data-act=saveTx]')
         # pagamento planeado Netflix
-        await pg.click('[data-act=nav][data-p=plan]'); await pg.click('[data-act=planTab][data-t=planned]')
+        await pg.click('[data-act=nav][data-p=home]'); await pg.click('[data-act=goPlan][data-t=planned]')
         await pg.click('button:has-text("＋ Novo")'); await pg.fill('#pName', 'Netflix'); await pg.fill('#pAmt', '13,99')
         await pg.fill('#pNext', '2026-12-05'); await pg.select_option('#pAcc', label='Revolut')
         opts = await pg.eval_on_selector('#pCat', 's=>[...s.options].map(o=>[o.value,o.text])')
@@ -72,14 +72,14 @@ async def main():
         # cópia e exportação
         await pg.click('[data-act=nav][data-p=more]')
         async with pg.expect_download() as dl: await pg.click('text=Guardar cópia no Drive')
-        check('Cópia de segurança transferida', (await dl.value).suggested_filename.startswith('cofre-copia-'))
+        check('Cópia de segurança transferida', (await dl.value).suggested_filename.startswith('myledger-copia-'))
         async with pg.expect_download() as dl: await pg.click('text=Exportar movimentos')
         check('Exportação CSV', (await dl.value).suggested_filename.endswith('.csv'))
         # persistência
         n = await pg.evaluate('S.txs.length'); await pg.reload(); await pg.wait_for_timeout(600)
         check('Dados persistem após recarregar', await pg.evaluate('S.txs.length') == n)
         check('Netflix avançou para janeiro', await pg.evaluate('S.planned[0].next') == '2027-01-05')
-        for page in ['home', 'txs', 'plan', 'more']:
+        for page in ['home', 'txs', 'stats', 'more']:
             await pg.click(f'[data-act=nav][data-p={page}]')
         check('Sem erros de JavaScript', not errs, errs)
         await b.close()
