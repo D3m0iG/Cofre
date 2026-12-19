@@ -5,6 +5,8 @@
 
 ## Estado
 - `index.html` v0.2.0 em `main`, servido por GitHub Pages (raiz, `.nojekyll`); o Luis confirmou que a web correu bem.
+- APK v0.2.0 publicado em 2026-12-19 (execução 50520476354, sucesso): https://github.com/D3m0iG/Cofre/releases/download/v0.2.0/Cofre-0.2.0.apk
+- Compilar: Actions › APK › Run workflow (a versão vem de APP_VERSION no index.html; a release é criada pelo GitHub). Enviar etiquetas a partir da sessão na nuvem falha (proxy).
 - `android/`: projeto Android (Java, AGP 8.7.3, compileSdk/targetSdk 35, minSdk 26). APK gerado por `.github/workflows/apk.yml` (etiqueta `v*` → Release com `Cofre-X.Y.Z.apk`).
 - Assinatura: sem segredos `COFRE_KEYSTORE_*` o APK usa chave temporária → cada versão exige desinstalar (fazer cópia antes). O modo automático bloqueou a criação dos segredos pelo agente; pendente decisão do Luis.
 - Testes: `tests/test_app.py` 11/11 e `tests/test_notifications.py` 15/15 OK em 2026-12-19 (Chrome headless; notificações com ponte simulada e textos fictícios — formatos reais das apps ainda por confirmar).
