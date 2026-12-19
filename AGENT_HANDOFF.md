@@ -8,7 +8,7 @@
 - `android/`: Java, AGP 8.7.3, compileSdk/targetSdk 35, minSdk 26, `applicationId com.d3m0ig.cofre` (não mudar), nome «My Ledger».
 - APK: Actions › APK › Run workflow (`publicar=false` só testa). A versão vem de `APP_VERSION`. Com `publicar=true` falha de propósito se faltar o segredo da chave.
 - Assinatura: a pedido do Luis, sem segredos. O workflow cria a chave na 1.ª compilação e guarda-a na cache do Actions (`myledger-keystore-v1`, privada ao repositório); `keep-key.yml` corre todas as semanas para a cache não expirar (expira após 7 dias sem uso; o GitHub desliga tarefas agendadas após 60 dias sem atividade no repositório → nesse caso a chave pode perder-se). NÃO adicionar os segredos `COFRE_KEYSTORE_*` (teriam prioridade e mudariam a assinatura). A pasta Transferências › MyLedger-chave (chave criada antes) deixou de ser usada. A v0.2.0 usou chave temporária → a v0.3.0 exige desinstalar uma vez.
-- Testes 2026-12-19: test_app 11/11, test_notifications 15/15, test_v3 31/31, test_v31 19/19 (Chrome headless). Não testado: telemóvel real, código Java só compilado no CI.
+- Testes 2026-12-19: test_app 11/11, test_notifications 15/15, test_v3 31/31, test_v31 18/18 (Chrome headless). Não testado: telemóvel real, código Java só compilado no CI.
 
 ## Regras do utilizador
 - Regras globais: D3m0iG/global-rules (lido no commit 886bce2), regra 5.1 de open source aplicada (dependências registadas no README).
