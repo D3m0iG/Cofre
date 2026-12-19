@@ -42,23 +42,52 @@ jobs:
       - name: Chave de assinatura (segredo do repositório, se existir)
         env:
           KS_B64: ${{ secrets.COFRE_KEYSTORE_B64 }}
+          KS_PW: ${{ secrets.COFRE_KEYSTORE_PASSWORD }}
         run: |
           if [ -n "$KS_B64" ]; then
+            echo "::add-mask::$KS_PW"
             echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/cofre.jks"
             echo "KEYSTORE_FILE=$RUNNER_TEMP/cofre.jks" >> "$GITHUB_ENV"
-          else
-            echo "::warning::Sem segredo COFRE_KEYSTORE_B64: o APK fica assinado com uma chave temporária (atualizar exige desinstalar)."
+            echo "KEYSTORE_PASSWORD=$KS_PW" >> "$GITHUB_ENV"
           fi
+
+      # Sem segredos: a chave é criada uma vez e guardada na cache do Actions (privada ao repositório).
+      - name: Recuperar chave guardada
+        if: env.KEYSTORE_FILE == ''
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.myledger-key
+          key: myledger-keystore-v1
+
+      - name: Criar chave (só na primeira vez) e usar
+        id: key
+        if: env.KEYSTORE_FILE == ''
+        run: |
+          D="$HOME/.myledger-key"; mkdir -p "$D"
+          if [ ! -f "$D/cofre.jks" ]; then
+            PW="$(openssl rand -hex 20)"
+            keytool -genkeypair -keystore "$D/cofre.jks" -alias cofre -keyalg RSA -keysize 2048 -validity 10000 -storepass "$PW" -keypass "$PW" -dname "CN=My Ledger" >/dev/null 2>&1
+            printf '%s' "$PW" > "$D/pw"
+            echo "new=1" >> "$GITHUB_OUTPUT"
+          fi
+          echo "::add-mask::$(cat "$D/pw")"
+          echo "KEYSTORE_FILE=$D/cofre.jks" >> "$GITHUB_ENV"
+          echo "KEYSTORE_PASSWORD=$(cat "$D/pw")" >> "$GITHUB_ENV"
+
+      - name: Guardar chave nova
+        if: steps.key.outputs.new == '1'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.myledger-key
+          key: myledger-keystore-v1
 
       - name: Verificar assinatura fixa
         if: github.event_name == 'workflow_dispatch' && inputs.publicar != 'false'
         run: |
-          if [ -z "${KEYSTORE_FILE:-}" ]; then echo "::error::Falta o segredo COFRE_KEYSTORE_B64: não publico um APK com chave temporária."; exit 1; fi
+          if [ -z "${KEYSTORE_FILE:-}" ]; then echo "::error::Sem chave de assinatura: não publico um APK com chave temporária."; exit 1; fi
 
       - name: Compilar APK
         working-directory: android
-        env:
-          KEYSTORE_PASSWORD: ${{ secrets.COFRE_KEYSTORE_PASSWORD }}
         run: gradle assembleRelease --no-daemon --stacktrace
 
       - name: Preparar ficheiro

@@ -7,7 +7,7 @@
 - `index.html` v0.3.0 em `main` (GitHub Pages: https://d3m0ig.github.io/Cofre/).
 - `android/`: Java, AGP 8.7.3, compileSdk/targetSdk 35, minSdk 26, `applicationId com.d3m0ig.cofre` (não mudar), nome «My Ledger».
 - APK: Actions › APK › Run workflow (`publicar=false` só testa). A versão vem de `APP_VERSION`. Com `publicar=true` falha de propósito se faltar o segredo da chave.
-- Assinatura: chave fixa criada em 2026-12-19 e entregue ao Luis (Transferências › MyLedger-chave); ele adiciona `COFRE_KEYSTORE_B64` e `COFRE_KEYSTORE_PASSWORD` no GitHub (o proxy da sessão não permite gravar segredos). A v0.2.0 usou chave temporária → instalar a v0.3.0 exige desinstalar uma vez (fazer cópia antes e restaurar).
+- Assinatura: a pedido do Luis, sem segredos. O workflow cria a chave na 1.ª compilação e guarda-a na cache do Actions (`myledger-keystore-v1`, privada ao repositório); `keep-key.yml` corre todas as semanas para a cache não expirar (expira após 7 dias sem uso; o GitHub desliga tarefas agendadas após 60 dias sem atividade no repositório → nesse caso a chave pode perder-se). NÃO adicionar os segredos `COFRE_KEYSTORE_*` (teriam prioridade e mudariam a assinatura). A pasta Transferências › MyLedger-chave (chave criada antes) deixou de ser usada. A v0.2.0 usou chave temporária → a v0.3.0 exige desinstalar uma vez.
 - Testes 2026-12-19: test_app 11/11, test_notifications 15/15, test_v3 31/31 (Chrome headless). Não testado: telemóvel real, código Java só compilado no CI.
 
 ## Regras do utilizador
@@ -18,6 +18,5 @@
 Estado `S` em IndexedDB (`cofre-financas`/`state`); `migrate()` + `postMigrate()` (v3: cripto→transferências, nomes limpos, arredondamentos). Módulos: dinheiro · planeados · previsões · gráficos · páginas · formulários · importação (CSV/Excel/PDF) · cópias · PIN/biometria · notificações (`parseNotif`, `syncNotifications`) · v0.3.0 (investimentos `invUnits/invValue/fetchPrices`, `linkRoundups`, `cleanPayee`, `uncatGroups`, `detectSubs`, `findDups`, `insights`, `calendarView`, `txParts`, `buildReminders`, `pushNative`). Ponte Android: `window.CofreNative`.
 
 ## Próximos passos
-1. Luis adiciona os dois segredos → compilar e publicar APK v0.3.0.
 2. Luis desinstala a v0.2.0 (depois de guardar cópia), instala a v0.3.0, restaura, acerta a quantidade de ADA e o total investido.
 3. Afinar com feedback real (notificações, preços, widget).

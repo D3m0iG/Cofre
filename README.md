@@ -18,7 +18,7 @@ App pessoal de finanças (uso pessoal do Luis). Inspirada nas funções da Walle
 - **Verificar duplicados**; **resumo do mês** (comparação com o mesmo período do mês anterior); **calendário** em Movimentos; **dividir um movimento por categorias** (orçamentos e estatísticas usam as partes); gráfico do saldo começa no primeiro movimento.
 - Barra de baixo: Início, Movimentos, +, **Estatísticas**, Mais; Planear passou para atalhos no Início (e Mais).
 - APK: **alertas** (pagamentos no dia anterior às 9h, orçamento a 80 %/100 %, cópia semanal), **impressão digital** com PIN de recurso, **widget** (disponível, gasto do mês, património, botão +), canal de notificações, reagendamento após reiniciar.
-- Assinatura fixa: segredos `COFRE_KEYSTORE_B64` e `COFRE_KEYSTORE_PASSWORD` (alias `cofre`); a chave e a palavra-passe estão só com o Luis.
+- Assinatura estável sem trabalho para o Luis: o workflow cria a chave na 1.ª compilação e guarda-a na cache do Actions (`myledger-keystore-v1`); `keep-key.yml` (semanal) impede que a cache expire. Se existirem os segredos `COFRE_KEYSTORE_*`, têm prioridade (mudariam a assinatura: não os adicionar sem planear).
 
 ## Novidades v0.2.0 (APK Android)
 - App Android (`android/`): WebView com a mesma `index.html` (servida por `WebViewAssetLoader` em `https://appassets.androidplatform.net`), ícone adaptativo, barras do sistema e teclado tratados, botão voltar fecha folhas.

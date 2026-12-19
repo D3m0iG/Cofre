@@ -1,0 +1,22 @@
+name: Manter chave de assinatura
+
+# A cache do GitHub apaga entradas sem uso há 7 dias; esta tarefa semanal mantém a chave do APK.
+on:
+  schedule:
+    - cron: '17 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  keep:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/cache/restore@v4
+        id: k
+        with:
+          path: ~/.myledger-key
+          key: myledger-keystore-v1
+      - run: |
+          if [ "${{ steps.k.outputs.cache-hit }}" = "true" ]; then echo "Chave presente."; else echo "::warning::Chave não encontrada na cache."; fi
