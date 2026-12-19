@@ -3,6 +3,9 @@ package com.d3m0ig.cofre;
 import android.Manifest;
 import android.app.Activity;
 import android.content.pm.PackageManager;
+import android.database.Cursor;
+import android.provider.OpenableColumns;
+import java.io.OutputStream;
 import android.hardware.biometrics.BiometricManager;
 import android.hardware.biometrics.BiometricPrompt;
 import android.os.Build;
@@ -40,6 +43,7 @@ public class MainActivity extends Activity {
     private static final String HOST = "appassets.androidplatform.net";
     private static final String START_URL = "https://" + HOST + "/assets/index.html";
     private static final int FILE_REQUEST = 41;
+    private static final int BACKUP_TARGET_REQUEST = 52;
 
     private WebView web;
     private ValueCallback<Uri[]> fileCallback;
@@ -136,10 +140,56 @@ public class MainActivity extends Activity {
         web.evaluateJavascript("window.onNativeAction&&window.onNativeAction('" + a + "')", null);
     }
 
+    private String displayName(Uri u) {
+        try (Cursor c = getContentResolver().query(u, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+            if (c != null && c.moveToFirst()) return c.getString(0);
+        } catch (Exception ignored) { }
+        return "";
+    }
+
+    private Uri backupUri() {
+        String s = getSharedPreferences("ml_backup", MODE_PRIVATE).getString("uri", null);
+        return s == null ? null : Uri.parse(s);
+    }
+
+    /** Guarda também uma cópia local (as 4 mais recentes) dentro da app. */
+    private void keepLocalCopy(String json) {
+        try {
+            File dir = new File(getFilesDir(), "backups");
+            if (!dir.exists() && !dir.mkdirs()) return;
+            String day = new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT).format(new java.util.Date());
+            try (FileOutputStream out = new FileOutputStream(new File(dir, "myledger-" + day + ".json"))) {
+                out.write(json.getBytes(StandardCharsets.UTF_8));
+            }
+            File[] all = dir.listFiles();
+            if (all != null && all.length > 4) {
+                java.util.Arrays.sort(all, (a, b) -> b.getName().compareTo(a.getName()));
+                for (int i = 4; i < all.length; i++) //noinspection ResultOfMethodCallIgnored
+                    all[i].delete();
+            }
+        } catch (Exception ignored) { }
+    }
+
     private void js(String code) { runOnUiThread(() -> web.evaluateJavascript(code, null)); }
 
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        if (requestCode == BACKUP_TARGET_REQUEST) {
+            boolean ok = false;
+            String name = "";
+            if (resultCode == RESULT_OK && data != null && data.getData() != null) {
+                Uri u = data.getData();
+                try {
+                    getContentResolver().takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+                } catch (Exception ignored) { }
+                getSharedPreferences("ml_backup", MODE_PRIVATE).edit().putString("uri", u.toString()).apply();
+                name = displayName(u);
+                ok = true;
+            }
+            String safe = name.replace("\\", "").replace("'", "");
+            js("window.onBackupTarget&&window.onBackupTarget(" + ok + ",'" + safe + "')");
+            return;
+        }
         if (requestCode == FILE_REQUEST && fileCallback != null) {
             Uri[] result = null;
             if (resultCode == RESULT_OK && data != null && data.getData() != null) result = new Uri[]{data.getData()};
@@ -201,6 +251,45 @@ public class MainActivity extends Activity {
             } catch (Exception e) {
                 runOnUiThread(() -> Toast.makeText(MainActivity.this, "Não foi possível partilhar o ficheiro", Toast.LENGTH_LONG).show());
             }
+        }
+
+        @JavascriptInterface
+        public void chooseBackupFile() {
+            Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+            i.addCategory(Intent.CATEGORY_OPENABLE);
+            i.setType("application/json");
+            i.putExtra(Intent.EXTRA_TITLE, "myledger-copia-automatica.json");
+            runOnUiThread(() -> {
+                try { startActivityForResult(i, BACKUP_TARGET_REQUEST); }
+                catch (ActivityNotFoundException e) { js("window.onBackupTarget&&window.onBackupTarget(false,'')"); }
+            });
+        }
+
+        @JavascriptInterface
+        public String backupTargetName() {
+            Uri u = backupUri();
+            return u == null ? "" : displayName(u);
+        }
+
+        @JavascriptInterface
+        public void clearBackupTarget() { getSharedPreferences("ml_backup", MODE_PRIVATE).edit().remove("uri").apply(); }
+
+        /** Reescreve o ficheiro escolhido (ex.: no Google Drive) com a cópia. Corre fora da janela principal. */
+        @JavascriptInterface
+        public boolean writeBackup(String json) {
+            keepLocalCopy(json);
+            Uri u = backupUri();
+            if (u == null) return false;
+            byte[] data = json.getBytes(StandardCharsets.UTF_8);
+            for (String mode : new String[]{"wt", "w"}) {
+                try (OutputStream out = getContentResolver().openOutputStream(u, mode)) {
+                    if (out == null) continue;
+                    out.write(data);
+                    out.flush();
+                    return true;
+                } catch (Exception ignored) { }
+            }
+            return false;
         }
 
         @JavascriptInterface

@@ -12,6 +12,7 @@ App pessoal de finanças (uso pessoal do Luis). Inspirada nas funções da Walle
 - **Transferências entre contas minhas**: o nome do utilizador (guardado só no dispositivo, pedido num cartão do Início ou em Mais) é reconhecido na descrição de extratos e notificações → transferência Novo Banco ↔ Revolut (conta do outro lado configurável); dados antigos convertidos e os dois lados juntos; botão manual em «Por categorizar» e no formulário.
 - **Sem duplicados** ao importar o outro lado de uma transferência já registada (estado «já registado como transferência»; as chaves de importação começam pelo id da conta).
 - Categorias **Apostas** e **Prémios de apostas**, com regras para sites de apostas.
+- **Cópia automática semanal** (APK): ficheiro escolhido uma vez (ex.: Google Drive, via Storage Access Framework com permissão persistente), reescrito ao abrir/voltar à app quando passaram 7 dias; últimas 4 cópias guardadas também dentro da app. O lembrete semanal de cópia desliga-se quando a automática está ativa.
 - «Por categorizar»: escolher «Outros» confirma a categoria (`catOk`); categorizar cada movimento de um grupo e **Aplicar todas as escolhas** de uma vez.
 
 ## Novidades v0.3.0

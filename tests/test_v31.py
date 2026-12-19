@@ -18,7 +18,7 @@ NB = f"""Data Mov.;Data Valor;Descrição;Débito;Crédito;Saldo
 """
 (HERE / '_v31_rev.csv').write_text(REV); (HERE / '_v31_nb.csv').write_text(NB)
 now = int(time.time() * 1000)
-MOCK = """window.__q=[];window.CofreNative={getNotifications:()=>JSON.stringify(window.__q),clearNotifications:t=>{window.__q=window.__q.filter(n=>n.time>t)},hasNotificationAccess:()=>true,openNotificationAccess:()=>{},shareFile:()=>{},scheduleReminders:()=>{},notifyNow:()=>{},updateWidget:()=>{},notificationsAllowed:()=>true,requestNotificationPermission:()=>{},canBiometric:()=>false,authenticate:()=>{}};"""
+MOCK = """window.__q=[];window.CofreNative={getNotifications:()=>JSON.stringify(window.__q),clearNotifications:t=>{window.__q=window.__q.filter(n=>n.time>t)},hasNotificationAccess:()=>true,openNotificationAccess:()=>{},shareFile:()=>{},scheduleReminders:()=>{},notifyNow:()=>{},updateWidget:()=>{},notificationsAllowed:()=>true,requestNotificationPermission:()=>{},canBiometric:()=>false,authenticate:()=>{},__t:'',__w:0,backupTargetName:()=>CofreNative.__t,chooseBackupFile:()=>setTimeout(()=>{CofreNative.__t='myledger-copia-automatica.json';onBackupTarget(true,CofreNative.__t)},20),writeBackup:j=>{if(!JSON.parse(j).state)return false;CofreNative.__w++;return true},clearBackupTarget:()=>{CofreNative.__t=''}};"""
 fails = []
 def check(name, cond, extra=''):
     print(('OK   ' if cond else 'FALHA ') + name + (f' ({extra})' if extra else '')); cond or fails.append(name)
@@ -101,6 +101,17 @@ async def main():
         res = await pg.evaluate("['p1','p2','p3'].map(i=>catById(S.txs.find(t=>t.id===i).categoryId).name)")
         check('Cada movimento fica com a sua categoria', res == ['Roupa', 'Farmácia', 'Jogos'], res)
         check('Saem de Por categorizar', not await pg.evaluate("uncatGroups().some(g=>['Loja Dupla','Outra Loja'].includes(g.payee))"))
+        # cópia automática semanal
+        check('Cópia automática desligada de início', not await pg.evaluate('autoBackupOn()'))
+        await pg.evaluate("ACT.autoBackup()"); await pg.click('#ov [data-act=abChoose]'); await pg.wait_for_timeout(300)
+        w = await pg.evaluate("[CofreNative.__w,autoBackupOn(),!!S.settings.autoBackup.lastAuto]")
+        check('Escolher o ficheiro ativa e guarda logo', w == [1, True, True], w)
+        await pg.evaluate("onNativeResume()")
+        check('Não repete antes de uma semana', await pg.evaluate("CofreNative.__w") == 1)
+        await pg.evaluate("S.settings.autoBackup.lastAuto=new Date(Date.now()-8*864e5).toISOString();S.settings.autoBackup.lastTry=0;onNativeResume()")
+        check('Volta a guardar passada uma semana', await pg.evaluate("CofreNative.__w") == 2)
+        check('Lembrete semanal de cópia deixa de ser preciso', not any(x['id'] == 900001 for x in await pg.evaluate('buildReminders()')))
+        await pg.evaluate('closeSheet()')
         check('Sem erros de JavaScript', not errs, errs)
         await b.close()
     for f in ['_v31_rev.csv', '_v31_nb.csv']: (HERE / f).unlink(missing_ok=True)
