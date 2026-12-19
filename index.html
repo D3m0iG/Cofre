@@ -147,7 +147,8 @@ svg text{fill:var(--tx2);font-size:10px}
    Cofre — app pessoal de finanças (versão HTML)
    Dados guardados no próprio dispositivo (IndexedDB).
    ========================================================= */
-const APP_VERSION='0.1.0';
+const APP_VERSION='0.2.0';
+const NATIVE=window.CofreNative||null; // presente só na app Android (APK)
 const $=(s,r=document)=>r.querySelector(s);
 const $$=(s,r=document)=>[...r.querySelectorAll(s)];
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
@@ -211,12 +212,12 @@ function defaults(){
   const rules=[];for(const[n,list] of Object.entries(seed)){const id=byName(n);if(id)list.forEach(k=>rules.push({id:uid(),keyword:k,categoryId:id,auto:false}))}
   return {
     v:1,created:today(),
-    settings:{base:'EUR',theme:'dark',pin:null,rates:{EUR:1,USD:1.08,GBP:0.85,CHF:0.94,BRL:6.1},ratesDate:null,lastBackup:null,onboarded:false},
+    settings:{base:'EUR',theme:'dark',pin:null,notifAuto:false,gpayAccount:null,rates:{EUR:1,USD:1.08,GBP:0.85,CHF:0.94,BRL:6.1},ratesDate:null,lastBackup:null,onboarded:false},
     accounts:[
       {id:uid(),name:'Novo Banco',icon:'🏦',color:'#2dd4a7',currency:'EUR',initial:0,archived:false},
       {id:uid(),name:'Revolut',icon:'💳',color:'#5b9dff',currency:'EUR',initial:0,archived:false},
       {id:uid(),name:'Dinheiro',icon:'💶',color:'#ffc857',currency:'EUR',initial:0,archived:false}],
-    categories:cats,txs:[],templates:[],planned:[],budgets:[],goals:[],debts:[],rules
+    categories:cats,txs:[],templates:[],planned:[],budgets:[],goals:[],debts:[],inbox:[],notifLog:[],rules
   };
 }
 function migrate(s){
@@ -331,6 +332,8 @@ PAGES.home=()=>{const tot=totalBalance();const[f,to]=monthBounds(0);const m=sums
   // alertas
   let al='';
   if(!S.settings.onboarded)al+=`<div class="alert g"><span>👋</span><div class="grow"><b>Bem-vindo!</b> Começa por pôr o saldo atual das tuas contas.<div style="margin-top:8px"><button class="btn sm" data-act="onboard">Definir saldos</button> <button class="btn sm sec" data-act="dismissOnboard">Mais tarde</button></div></div></div>`;
+  const inb=S.inbox.filter(i=>i.status==='pending');
+  if(inb.length)al+=`<div class="alert g"><span>🔔</span><div class="grow"><b>${inb.length} pagamento${inb.length>1?'s':''} detetado${inb.length>1?'s':''} nas notificações</b>${inb.slice(0,5).map(inboxRow).join('')}${inb.length>5?`<div style="margin-top:8px"><button class="link" data-act="inboxAll">Ver todos (${inb.length})</button></div>`:''}</div></div>`;
   const due=dueItems();
   if(due.length)al+=`<div class="alert y"><span>⏰</span><div class="grow"><b>${due.length} pagamento${due.length>1?'s':''} por confirmar</b>${due.slice(0,4).map(p=>`<div class="row" style="margin-top:8px"><div class="grow small">${esc(p.name)} · ${money(p.amount,(accById(p.accountId)||{}).currency)} <span class="tiny">(${fmtDay(p.next)})</span></div><button class="btn sm" data-act="payPlanned" data-id="${p.id}">Pago</button><button class="btn sm sec" data-act="skipPlanned" data-id="${p.id}">Saltar</button></div>`).join('')}</div></div>`;
   for(const b of S.budgets){const i=budgetInfo(b);if(i.st==='over')al+=`<div class="alert r"><span>🚨</span><div>Orçamento <b>${esc(b.name)}</b> ultrapassado em ${money(-i.left)}.</div></div>`;
@@ -411,6 +414,7 @@ function saveTx(){syncTx();const amt=r2(Math.abs(parseNum(F.amount)));if(!amt){t
   if(F.type==='transfer'){tx.toAccountId=F.toAccountId;const fa=accById(F.accountId),ta=accById(F.toAccountId);if(fa.currency!==ta.currency){const v=parseNum(F.toAmount);tx.toAmount=r2(isNaN(v)||!v?amt/rate(fa.currency)*rate(ta.currency):Math.abs(v))}}
   const i=S.txs.findIndex(t=>t.id===tx.id);
   if(i>=0){const old=S.txs[i];if(old.categoryId!==tx.categoryId&&tx.payee)learnRule(tx.payee,tx.categoryId);S.txs[i]=tx}else{S.txs.push(tx);if(tx.payee&&tx.categoryId)learnRule(tx.payee,tx.categoryId,true)}
+  if(F.inboxId){const it=S.inbox.find(x=>x.id===F.inboxId);if(it){it.status='accepted';it.txId=tx.id}}
   if(F.saveTpl&&!F.id){const tp=Object.assign({},tx,{id:uid(),name:tx.payee||catLabel(catById(tx.categoryId))});delete tp.photo;delete tp.date;S.templates.push(tp);toast('Modelo guardado')}
   save();closeSheet();rerender();if(i<0)toast('Movimento adicionado')}
 
@@ -458,7 +462,7 @@ PAGES.stats=()=>{const p=UI.statsPeriod;const[f,to]=periodBounds(p);const m=sums
 /* ---------------- Página: Mais ---------------- */
 PAGES.more=()=>{const it=(act,ico,t,s)=>`<div class="it" data-act="${act}"><span style="font-size:21px">${ico}</span><div class="grow"><div style="font-weight:600">${t}</div>${s?`<div class="tiny">${s}</div>`:''}</div><span class="ar">›</span></div>`;
   return `<div class="card list">${it('nav" data-p="stats','📊','Estatísticas','Relatórios, gráficos e onde gastas mais')}${it('accounts','🏦','Contas','Saldos, moedas, ajustes')}${it('categories','🗂️','Categorias','Criar, editar e organizar')}${it('templates','⚡','Modelos','Movimentos frequentes num toque')}${it('rules','🤖','Regras automáticas','Categorias atribuídas pela descrição')}</div>
-  <div class="card list">${it('importStmt','📥','Importar extrato','CSV/Excel do Novo Banco, Revolut ou outro')}${it('backup','☁️','Guardar cópia no Drive',S.settings.lastBackup?'Última: '+S.settings.lastBackup.slice(0,16).replace('T',' '):'Nunca feita')}${it('restore','♻️','Restaurar cópia de segurança','A partir de um ficheiro guardado')}${it('exportCsv','📤','Exportar movimentos (CSV)','Para abrir no Excel ou Sheets')}</div>
+  <div class="card list">${it('notif','🔔','Leitura de notificações',NATIVE?(NATIVE.hasNotificationAccess()?'Ativa':'Sem acesso: toca para ativar'):'Só na app Android (APK)')}${it('importStmt','📥','Importar extrato','PDF, CSV ou Excel do Novo Banco, Revolut ou outro')}${it('backup','☁️','Guardar cópia no Drive',S.settings.lastBackup?'Última: '+S.settings.lastBackup.slice(0,16).replace('T',' '):'Nunca feita')}${it('restore','♻️','Restaurar cópia de segurança','A partir de um ficheiro guardado')}${it('exportCsv','📤','Exportar movimentos (CSV)','Para abrir no Excel ou Sheets')}</div>
   <div class="card list">${it('currencies','💱','Moedas e câmbios','Moeda principal: '+S.settings.base)}${it('pin','🔒','Bloqueio com PIN',S.settings.pin?'Ativo':'Desligado')}${it('theme','🌗','Tema',S.settings.theme==='light'?'Claro':'Escuro')}${it('wipe','🗑️','Apagar todos os dados','')}</div>
   <div class="tiny" style="text-align:center;margin:10px 0 20px">Cofre v${APP_VERSION} · os dados ficam só neste dispositivo · ${S.txs.length} movimentos</div>`};
 
@@ -698,6 +702,7 @@ function importCommit(){let n=0,linked=0;const now=Date.now();for(const it of IM
 /* ---------------- Cópias de segurança e exportação ---------------- */
 function downloadBlob(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500)}
 async function shareOrDownload(content,name,mime,title){
+  if(NATIVE&&NATIVE.shareFile){NATIVE.shareFile(name,content,mime);return 'shared'}
   const tries=[new File([content],name,{type:mime}),new File([content],name.replace(/\.\w+$/,'.txt'),{type:'text/plain'})];
   if(navigator.canShare){for(const f of tries){try{if(navigator.canShare({files:[f]})){await navigator.share({files:[f],title});return 'shared'}}catch(e){if(e.name==='AbortError')return 'cancel'}}}
   downloadBlob(new Blob([content],{type:mime}),name);return 'downloaded'}
@@ -734,6 +739,76 @@ function lockApp(){if(!S.settings.pin||$('.lock'))return;pinPad('Introduz o PIN'
 async function pinSheet(){if(S.settings.pin){if(await ask('Desligar o bloqueio com PIN?','Desligar')){pinPad('PIN atual',async p=>{if((await hashPin(p))!==S.settings.pin)return false;S.settings.pin=null;save();rerender();toast('PIN desligado');return true})}return}
   pinPad('Escolhe um PIN de 4 dígitos',async p=>{setTimeout(()=>pinPad('Repete o PIN',async q=>{if(q!==p){toast('Os PIN não coincidem');return true}S.settings.pin=await hashPin(p);save();rerender();toast('PIN ativado');return true}),50);return true})}
 
+/* ---------------- Notificações de pagamento (só na app Android) ---------------- */
+const PKG_NAMES=[[/revolut/,'Revolut'],[/walletnfcrel/,'Google Wallet'],[/novobanco|nbapp/,'Novo Banco'],[/mbway|sibs/,'MB Way'],[/paypal/,'PayPal'],[/cgd/,'CGD'],[/millennium/,'Millennium'],[/santander/,'Santander'],[/bpi/,'BPI']];
+function pkgName(p){p=p||'';for(const[r,n] of PKG_NAMES)if(r.test(p))return n;return p.split('.').slice(-1)[0]}
+function accByName(n){const k=norm(n);return S.accounts.find(a=>!a.archived&&norm(a.name).includes(k))}
+function defaultGpay(){return (accByName('revolut')||S.accounts.find(a=>!a.archived)||{}).id}
+function inboxPayment(it){if(it.type==='income')return /mbway|sibs/.test(it.pkg)?'MB Way':'Transferência';return (it.viaWallet||/walletnfcrel/.test(it.pkg))?'Google Pay':/mbway|sibs/.test(it.pkg)?'MB Way':'Cartão de débito'}
+function parseNotif(n){const title=String(n.title||''),text=String(n.text||'');const all=(title+'\n'+text).replace(/\u00a0|\u202f/g,' ');const lc=norm(all);
+  const AM=/([+\-−]?)\s?(€|EUR|\$|USD|£|GBP)\s?(\d{1,3}(?:[.,\s]\d{3})*[.,]\d{2}|\d+[.,]\d{2})|([+\-−]?)(\d{1,3}(?:[.,\s]\d{3})*[.,]\d{2}|\d+[.,]\d{2})\s?(€|EUR|\$|USD|£|GBP)/i;
+  let m=all.match(AM),raw,cur='EUR',sign='';
+  if(m){raw=m[3]||m[5];sign=m[1]||m[4]||'';const sym=(m[2]||m[6]||'').toUpperCase();cur={'€':'EUR','$':'USD','£':'GBP'}[sym]||sym}else{const m2=all.match(/([+\-−]?)(\d+[.,]\d{2})/);if(!m2)return null;raw=m2[2];sign=m2[1]}
+  const amount=Math.abs(parseNum(String(raw).replace(/\s/g,'')));if(!amount)return null;
+  const isTx=/(pagamento|pagou|compra|paid|payment|spent|purchase|transac|transfer|recebe|received|enviou|sent|levantamento|withdraw|debito|cobranca|charged|top up|topped|carregamento|reembolso|refund|mb way)/.test(lc);
+  if(!isTx&&/(saldo|balance|limite|limit|cashback|oferta|promo|ganhe|earn|win |taxa de|rate)/.test(lc))return null;
+  if(/(recusad|declined|falhou|failed|cancelad|insufficient|insuficiente)/.test(lc))return null;
+  let type='expense';
+  if(sign==='+'||/(recebe|recebid|received|you got|got paid|reembolso|refund|devolu|carregamento|top up|topped up|money added|added to your|deposito|deposit|transferencia de |salario)/.test(lc))type='income';
+  if(sign==='-'||sign==='−')type='expense';
+  let merchant='';
+  const clean=x=>x.replace(/\p{Extended_Pictographic}|\uFE0F/gu,'').replace(/\s{2,}/g,' ').replace(/[\s.:;,-]+$/,'').trim();
+  const bad=x=>!x||AM.test(x)||/^\d/.test(x)||x.length<2;
+  const pats=[/(?:\bat|\bem|\bno|\bna|\bin)\s+([^\n,;!?•]{2,40}?)(?=\s+(?:with|com|using|on|via|por|foi|was|has|through)\b|[.,;!?\n•]|$)/gi,/(?:\bpara|\bto|\bfrom|\bde|\bda|\bdo)\s+([^\n,;!?•]{2,40}?)(?=\s+(?:with|com|using|on|via|por|foi|was|has)\b|[.,;!?\n•]|$)/gi];
+  for(const re of pats){for(const mm of all.matchAll(re)){const c=clean(mm[1]);if(!bad(c)&&!/^(o seu|a sua|your|conta|account|cartao|card)\b/i.test(norm(c))){merchant=c;break}}if(merchant)break}
+  if(!merchant&&title&&!AM.test(title)&&!new RegExp(pkgName(n.pkg),'i').test(title))merchant=clean(title);
+  if(!merchant)merchant=clean(text.replace(AM,'')).slice(0,40);
+  let acc=null;const p=n.pkg||'';
+  if(/revolut/.test(p))acc=accByName('revolut');else if(/novobanco|nbapp/.test(p))acc=accByName('novo banco');
+  else{for(const a of S.accounts)if(!a.archived&&lc.includes(norm(a.name))){acc=a;break}if(!acc&&/walletnfcrel/.test(p))acc=accById(S.settings.gpayAccount||defaultGpay())}
+  acc=acc||accById(defaultGpay());
+  return{amount:r2(amount),cur:cur||'EUR',type,merchant,accountId:acc&&acc.id}}
+function syncNotifications(){if(!NATIVE||!S)return 0;let list=[];try{list=JSON.parse(NATIVE.getNotifications()||'[]')}catch(e){return 0}if(!list.length)return 0;
+  let maxT=0,added=0;S.inbox=S.inbox||[];S.notifLog=S.notifLog||[];
+  for(const n of list){maxT=Math.max(maxT,n.time||0);const nid='n'+(n.time||0)+'|'+String(n.key||'').slice(-24)+'|'+String(n.text||'').slice(0,24);
+    if(S.notifLog.some(l=>l.nid===nid))continue;const p=parseNotif(n);
+    S.notifLog.unshift({nid,pkg:n.pkg,title:n.title,text:n.text,time:n.time,ok:!!p});S.notifLog=S.notifLog.slice(0,60);if(!p)continue;
+    const date=ymd(new Date(n.time||Date.now()));
+    const twin=S.inbox.find(i=>Math.abs(i.amount-p.amount)<0.01&&i.type===p.type&&Math.abs((i.time||0)-(n.time||0))<20*60000);
+    if(twin){// mesmo pagamento avisado por duas apps (ex.: Google Wallet + Revolut): fica um só
+      if(/walletnfcrel/.test(twin.pkg+n.pkg)){twin.viaWallet=true;const t0=twin.txId&&S.txs.find(x=>x.id===twin.txId);if(t0)t0.payment='Google Pay'}
+      if(/walletnfcrel/.test(twin.pkg)&&!/walletnfcrel/.test(n.pkg)){twin.accountId=p.accountId;twin.pkg=n.pkg+'+wallet';const t=twin.txId&&S.txs.find(x=>x.id===twin.txId);if(t)t.accountId=p.accountId}
+      if((!twin.merchant||/google|wallet/i.test(twin.merchant))&&p.merchant)twin.merchant=p.merchant;continue}
+    const dup=S.txs.find(t=>t.accountId===p.accountId&&t.type===p.type&&Math.abs(t.amount-p.amount)<0.01&&Math.abs((pd(t.date)-pd(date))/864e5)<=1);
+    const it={id:uid(),nid,pkg:n.pkg,time:n.time,date,amount:p.amount,cur:p.cur,type:p.type,merchant:p.merchant,accountId:p.accountId,categoryId:guessCategory(p.merchant,p.type),status:'pending',dupOf:dup?dup.id:null};
+    S.inbox.push(it);added++;if(S.settings.notifAuto&&!it.dupOf)acceptInbox(it,true)}
+  try{NATIVE.clearNotifications(maxT)}catch(e){}
+  S.inbox=S.inbox.filter(i=>i.status==='pending'||Date.now()-(i.time||0)<45*864e5).slice(-300);save();return added}
+function acceptInbox(it,auto){const acc=accById(it.accountId)||S.accounts[0];let amount=it.amount,note='';
+  if(it.cur&&acc.currency!==it.cur){note=it.amount+' '+it.cur;amount=r2(it.amount/rate(it.cur)*rate(acc.currency))}
+  const other=it.type==='expense'?(S.categories.find(c=>c.name==='Outros'&&!c.parent)||{}).id:(S.categories.find(c=>c.name==='Outros rendimentos')||{}).id;
+  const tx={id:uid(),type:it.type,amount,accountId:acc.id,categoryId:it.categoryId||other||null,date:it.date,payee:it.merchant||pkgName(it.pkg),note,labels:[],payment:inboxPayment(it),created:Date.now(),source:'notification'};
+  const plan=S.planned.find(p=>p.active&&p.next&&p.type===tx.type&&p.accountId===acc.id&&Math.abs(p.amount-amount)<=Math.max(0.5,p.amount*0.05)&&Math.abs((pd(p.next)-pd(tx.date))/864e5)<=5);
+  if(plan){tx.plannedId=plan.id;tx.categoryId=plan.categoryId||tx.categoryId;advancePlanned(plan)}
+  S.txs.push(tx);it.status='accepted';it.txId=tx.id;return tx}
+function inboxRow(i){const c=catById(i.categoryId);return `<div class="row" style="margin-top:9px"><div class="grow small" data-act="inboxEdit" data-id="${i.id}" style="cursor:pointer">${c?c.icon:'❔'} <b>${esc(i.merchant||pkgName(i.pkg))}</b> · <span class="${i.type==='income'?'pos':''}">${i.type==='income'?'+':'−'}${money(i.amount,i.cur)}</span><div class="tiny">${esc((accById(i.accountId)||{}).name||'')} · ${fmtDay(i.date)}${norm(pkgName(i.pkg))!==norm((accById(i.accountId)||{}).name||'')?' · via '+esc(pkgName(i.pkg)):''}${i.dupOf?' · <span class="neg">parece já registado</span>':''}</div></div><button class="btn sm" data-act="inboxOk" data-id="${i.id}" title="Registar">✓</button><button class="btn sm sec" data-act="inboxNo" data-id="${i.id}" title="Ignorar">✕</button></div>`}
+function inboxSheet(){const inb=S.inbox.filter(i=>i.status==='pending');if(!inb.length){closeSheet();return}openSheet(`<h2>Pagamentos detetados<span class="sp"></span><button class="btn sm" data-act="inboxAllOk">Registar todos</button></h2><p class="tiny">Toca num pagamento para corrigir antes de registar. «Registar todos» não inclui os que parecem já registados.</p>${inb.map(inboxRow).join('')}`)}
+function notifSheet(){const has=NATIVE?NATIVE.hasNotificationAccess():false;const log=S.notifLog||[];
+  openSheet(`<h2>Leitura de notificações</h2>
+  ${NATIVE?`<div class="alert ${has?'g':'y'}"><span>${has?'✅':'⚠️'}</span><div class="grow">${has?'Acesso às notificações ativo.':'O Cofre ainda não tem acesso às notificações.'}<div class="tiny" style="margin-top:4px">Só são guardadas notificações de apps de bancos e pagamentos (Revolut, Google Wallet, Novo Banco, MB Way…) que tenham um valor. Tudo fica neste telemóvel.</div><div style="margin-top:8px"><button class="btn sm" data-act="notifAccess">${has?'Abrir definições':'Dar acesso'}</button></div></div></div>`:'<div class="alert y"><span>📱</span><div>Esta função só existe na app Android (APK). Na versão web, usa a importação de extratos.</div></div>'}
+  <label class="row small field"><input type="checkbox" id="nAuto" ${S.settings.notifAuto?'checked':''}> Registar automaticamente (sem pedir confirmação)</label>
+  <div class="field"><label>Pagamentos com Google Pay saem da conta</label><select class="inp" id="nGpay">${S.accounts.filter(a=>!a.archived).map(a=>`<option value="${a.id}" ${(S.settings.gpayAccount||defaultGpay())===a.id?'selected':''}>${a.icon} ${esc(a.name)}</option>`).join('')}</select></div>
+  <button class="btn full" id="nSave">Guardar</button>
+  <h3 style="margin:20px 0 6px;font-size:14px">Últimas notificações recebidas</h3>
+  <p class="tiny">Se alguma não for bem lida, copia os exemplos e envia-mos para afinar a leitura (contêm valores e lojas; revê antes de enviar).</p>
+  <div class="list">${log.slice(0,30).map(l=>`<div class="it" style="cursor:default"><div class="grow"><div class="small"><b>${esc(pkgName(l.pkg))}</b> · ${esc(new Date(l.time||0).toLocaleString('pt-PT'))} ${l.ok?'<span class="tag g">lida</span>':'<span class="tag y">ignorada</span>'}</div><div class="tiny">${esc(l.title)} — ${esc(l.text)}</div></div></div>`).join('')||'<div class="empty">Ainda nenhuma.</div>'}</div>
+  ${log.length?'<button class="btn sec full" style="margin-top:10px" data-act="notifCopy">📋 Copiar exemplos</button>':''}`);
+  $('#nSave').onclick=()=>{S.settings.notifAuto=$('#nAuto').checked;S.settings.gpayAccount=$('#nGpay').value;save();closeSheet();rerender();toast('Guardado')}}
+async function copyNotifExamples(){const txt=(S.notifLog||[]).slice(0,30).map(l=>`[${pkgName(l.pkg)}] ${l.title} | ${l.text}`).join('\n');
+  try{await navigator.clipboard.writeText(txt);toast('Copiado')}catch(e){const t=document.createElement('textarea');t.value=txt;document.body.appendChild(t);t.select();try{document.execCommand('copy');toast('Copiado')}catch(_){toast('Não foi possível copiar')}t.remove()}}
+window.onNativeResume=()=>{if(!S)return;const n=syncNotifications();if(n){rerender();if(!S.settings.notifAuto)toast(n+' pagamento'+(n>1?'s':'')+' detetado'+(n>1?'s':''));else toast(n+' pagamento'+(n>1?'s':'')+' registado'+(n>1?'s':''))}};
+window.onNativeBack=()=>{if($('.lock'))return true;if($('#ov')){closeSheet();return true}if(UI.page!=='home'){UI.page='home';render();return true}return false};
+
 /* ---------------- Ações (cliques) ---------------- */
 const ACT={
   nav:el=>{UI.page=el.dataset.p;UI.statsCat=null;closeSheet();render()},
@@ -757,6 +832,11 @@ const ACT={
   accounts:accountsSheet,accDetail:el=>accDetail(el.dataset.id),editAcc:el=>editAcc(el.dataset.id),adjust:el=>adjustSheet(el.dataset.id),
   onboard:onboardSheet,dismissOnboard:()=>{S.settings.onboarded=true;save();rerender()},
   categories:()=>categoriesSheet(),catType:el=>categoriesSheet(el.dataset.t),editCat:el=>editCat(el.dataset.id,el.dataset.parent,el.dataset.type),
+  notif:notifSheet,notifAccess:()=>{if(NATIVE)NATIVE.openNotificationAccess()},notifCopy:copyNotifExamples,
+  inboxOk:el=>{const it=S.inbox.find(x=>x.id===el.dataset.id);if(!it)return;acceptInbox(it);save();rerender();if($('#ov'))inboxSheet();toast('Registado')},
+  inboxNo:el=>{const it=S.inbox.find(x=>x.id===el.dataset.id);if(!it)return;it.status='ignored';save();rerender();if($('#ov'))inboxSheet()},
+  inboxEdit:el=>{const it=S.inbox.find(x=>x.id===el.dataset.id);if(!it)return;openTx(null,{type:it.type,amount:String(it.amount).replace('.',','),accountId:it.accountId,categoryId:it.categoryId,date:it.date,payee:it.merchant||pkgName(it.pkg),payment:inboxPayment(it),inboxId:it.id,source:'notification'})},
+  inboxAll:()=>inboxSheet(),inboxAllOk:()=>{S.inbox.filter(i=>i.status==='pending'&&!i.dupOf).forEach(i=>acceptInbox(i));save();closeSheet();rerender();toast('Registados')},
   templates:templatesSheet,rules:rulesSheet,importStmt:el=>importStart(el.dataset.id),backup:doBackup,restore:doRestore,exportCsv,currencies:currenciesSheet,pin:pinSheet,
   theme:()=>{S.settings.theme=S.settings.theme==='light'?'dark':'light';save();render()},
   wipe:async()=>{if(!await ask('Apagar TODOS os dados? Faz primeiro uma cópia de segurança.','Apagar tudo',true))return;if(!await ask('Tens a certeza? Não dá para desfazer.','Sim, apagar',true))return;S=defaults();await Store.set('state',S);UI.page='home';render();toast('Dados apagados')}
@@ -770,7 +850,8 @@ window.addEventListener('beforeunload',()=>{if(saveT){clearTimeout(saveT);Store.
 /* ---------------- Arranque ---------------- */
 (async function init(){await Store.open();let s=await Store.get('state');S=s?migrate(s):defaults();if(!s)await Store.set('state',S);
   try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}catch(e){}
-  const n=autoProcessPlanned();render();if(n)toast(n+' pagamentos planeados registados automaticamente');lockApp()})();
+  const n=autoProcessPlanned();render();if(n)toast(n+' pagamentos planeados registados automaticamente');lockApp();
+  if(NATIVE){window.onNativeResume();setInterval(()=>{if(!document.hidden)window.onNativeResume()},20000)}})();
 </script>
 </body>
 </html>

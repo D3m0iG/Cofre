@@ -1,0 +1,51 @@
+plugins {
+    id 'com.android.application'
+}
+
+def ks = System.getenv('KEYSTORE_FILE')
+
+android {
+    namespace 'com.d3m0ig.cofre'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'com.d3m0ig.cofre'
+        minSdk 26
+        targetSdk 35
+        versionCode((System.getenv('VERSION_CODE') ?: '2') as int)
+        versionName(System.getenv('VERSION_NAME') ?: '0.2.0')
+    }
+
+    signingConfigs {
+        release {
+            if (ks) {
+                storeFile file(ks)
+                storePassword System.getenv('KEYSTORE_PASSWORD')
+                keyAlias 'cofre'
+                keyPassword System.getenv('KEYSTORE_PASSWORD')
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig ks ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+
+    lint {
+        checkReleaseBuilds false
+        abortOnError false
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation 'androidx.webkit:webkit:1.12.1'
+    implementation 'androidx.core:core:1.13.1'
+}
